@@ -145,12 +145,20 @@ export function PrimeWaveLab() {
       ctx.fillStyle = '#FFFFFF';
       ctx.fillRect(0, 0, width, height);
 
-      const padLeft = 52 * dpr;
-      const padRight = 20 * dpr;
-      const padTop = 20 * dpr;
-      const padBottom = 34 * dpr;
+      const padLeft = 56 * dpr;
+      const padRight = 22 * dpr;
+      const padTop = 26 * dpr;
+      const padBottom = 38 * dpr;
       const plotW = width - padLeft - padRight;
       const plotH = height - padTop - padBottom;
+
+      const drawAxisLabels = (yTitle: string, xTitle: string) => {
+        ctx.fillStyle = '#475569';
+        ctx.font = `600 ${10 * dpr}px "Inter", sans-serif`;
+        ctx.fillText(yTitle, padLeft, 14 * dpr);
+        const tw = ctx.measureText(xTitle).width;
+        ctx.fillText(xTitle, padLeft + plotW - tw, height - 6 * dpr);
+      };
 
       if (viewMode === 'spectrum') {
         if (spectrumPoints.length < 2) return;
@@ -208,12 +216,13 @@ export function PrimeWaveLab() {
 
         ctx.fillStyle = '#64748B';
         ctx.font = `${10 * dpr}px "JetBrains Mono", monospace`;
-        ctx.fillText(maxPow.toFixed(1), 6 * dpr, padTop + 10 * dpr);
+        ctx.fillText(maxPow.toFixed(1), 8 * dpr, padTop + 10 * dpr);
         ctx.fillText('0.0', 14 * dpr, padTop + plotH);
-        for (let i = 0; i <= 5; i++) {
-          const wVal = wMin + ((wMax - wMin) * i) / 5;
-          ctx.fillText(`ω=${wVal.toFixed(0)}`, toX(wVal) - 14 * dpr, height - 10 * dpr);
+        for (let i = 0; i <= 4; i++) {
+          const wVal = wMin + ((wMax - wMin) * i) / 4;
+          ctx.fillText(`ω=${wVal.toFixed(0)}`, toX(wVal) - 14 * dpr, height - 20 * dpr);
         }
+        drawAxisLabels('Prime Spectrum S(ω)', 'Oscillation Frequency ω');
         return;
       }
 
@@ -295,12 +304,13 @@ export function PrimeWaveLab() {
 
         ctx.fillStyle = '#64748B';
         ctx.font = `${10 * dpr}px "JetBrains Mono", monospace`;
-        ctx.fillText(maxY.toFixed(0), 8 * dpr, padTop + 10 * dpr);
-        ctx.fillText(minY.toFixed(0), 8 * dpr, padTop + plotH);
-        for (let i = 0; i <= 5; i++) {
-          const xVal = minX + ((maxX - minX) * i) / 5;
-          ctx.fillText(`x=${xVal.toFixed(0)}`, toX(xVal) - 14 * dpr, height - 10 * dpr);
+        ctx.fillText(maxY.toFixed(0), 10 * dpr, padTop + 10 * dpr);
+        ctx.fillText(minY.toFixed(0), 10 * dpr, padTop + plotH);
+        for (let i = 0; i <= 4; i++) {
+          const xVal = minX + ((maxX - minX) * i) / 4;
+          ctx.fillText(`x=${xVal.toFixed(0)}`, toX(xVal) - 12 * dpr, height - 20 * dpr);
         }
+        drawAxisLabels('Chebyshev ψ(x)', 'Prime Horizon x');
         return;
       }
 
@@ -366,10 +376,11 @@ export function PrimeWaveLab() {
       ctx.font = `${10 * dpr}px "JetBrains Mono", monospace`;
       ctx.fillText(maxErrY.toFixed(1), 8 * dpr, padTop + 10 * dpr);
       ctx.fillText('0.0', 14 * dpr, padTop + plotH);
-      for (let i = 0; i <= 5; i++) {
-        const xVal = minX + ((maxX - minX) * i) / 5;
-        ctx.fillText(`x=${xVal.toFixed(0)}`, toX(xVal) - 14 * dpr, height - 10 * dpr);
+      for (let i = 0; i <= 4; i++) {
+        const xVal = minX + ((maxX - minX) * i) / 4;
+        ctx.fillText(`x=${xVal.toFixed(0)}`, toX(xVal) - 12 * dpr, height - 20 * dpr);
       }
+      drawAxisLabels('Absolute Error |ψ − ψₖ|', 'Prime Horizon x');
     };
 
     draw();
@@ -379,7 +390,7 @@ export function PrimeWaveLab() {
   }, [viewMode, explicitWave, spectrumPoints, zeros, xMax, breakRhEnabled]);
 
   const updateHover = (clientX: number, rect: DOMRect) => {
-    const frac = Math.max(0, Math.min(1, (clientX - rect.left - 52) / Math.max(1, rect.width - 72)));
+    const frac = Math.max(0, Math.min(1, (clientX - rect.left - 56) / Math.max(1, rect.width - 78)));
 
     if (viewMode === 'spectrum' && spectrumPoints.length > 0) {
       const idx = Math.min(spectrumPoints.length - 1, Math.round(frac * (spectrumPoints.length - 1)));
@@ -393,8 +404,8 @@ export function PrimeWaveLab() {
       const idx = Math.min(pts.length - 1, Math.round(frac * (pts.length - 1)));
       const p = pts[idx];
       setHoverInfo(
-        `x=${p.x.toFixed(1)} • ψ=${p.psiTrue.toFixed(2)} • ψ_K=${p.psiExplicitRH.toFixed(2)}${
-          breakRhEnabled ? ` • broken=${p.psiExplicitBroken.toFixed(2)}` : ''
+        `x=${p.x.toFixed(1)} • True=${p.psiTrue.toFixed(2)} • Wave=${p.psiExplicitRH.toFixed(2)}${
+          breakRhEnabled ? ` • Broken=${p.psiExplicitBroken.toFixed(2)}` : ''
         }`
       );
     }
@@ -406,18 +417,22 @@ export function PrimeWaveLab() {
         <div className="px-4 py-3 border-b border-stone-200 flex flex-wrap items-center justify-between gap-2 bg-stone-50/70">
           <div>
             <h2 className="font-display text-lg font-semibold text-slate-900">
-              {viewMode === 'staircase'
-                ? 'Chebyshev Prime-Wave ψ_K(x) Reconstruction'
-                : viewMode === 'error'
-                ? 'Explicit Formula Residual & Break-RH Divergence'
-                : 'Prime-Power Fourier Spectrum S(ω) → Zeros'}
+              {viewMode === 'staircase' ? (
+                <>
+                  Chebyshev Prime-Wave ψ<sub>K</sub>(x) Reconstruction
+                </>
+              ) : viewMode === 'error' ? (
+                'Explicit Formula Residual & Break-RH Divergence'
+              ) : (
+                'Prime-Power Fourier Spectrum S(ω) → Zeros'
+              )}
             </h2>
             <p className="text-xs text-slate-500">
               {viewMode === 'staircase'
-                ? `Reconstructing ψ(x) up to x=${xMax} (π(x)=${primeCountUpToXMax} primes) from ${zeroCount} dynamically hunted zeros.`
+                ? `Reconstructing ψ(x) up to x=${xMax} (${primeCountUpToXMax} primes) from ${zeroCount} dynamically hunted zeros.`
                 : viewMode === 'error'
-                ? 'Comparing truncation error |ψ - ψ_K| against von Koch’s RH bound O(√x ln²x) and σ_n > 0.5 perturbation.'
-                : 'Computed purely from Sieve of Eratosthenes prime powers — spectral peaks emerge at Riemann zero heights γ_k.'}
+                ? 'Comparing truncation error against von Koch’s RH bound O(√x ln²x) and an off-line zero perturbation.'
+                : 'Computed purely from Sieve of Eratosthenes prime powers — spectral peaks emerge at Riemann zero heights.'}
             </p>
           </div>
 
@@ -431,7 +446,9 @@ export function PrimeWaveLab() {
                 }`}
               >
                 <Activity className="h-3.5 w-3.5 text-blue-600" />
-                ψ_K(x) Wave
+                <span>
+                  ψ<sub>K</sub>(x) Wave
+                </span>
               </button>
               <button
                 type="button"
@@ -481,7 +498,10 @@ export function PrimeWaveLab() {
                 <span className="inline-block h-0.5 w-4 bg-teal-700" /> Prime Spectrum S(ω)
               </span>
               <span className="flex items-center gap-1.5">
-                <span className="inline-block h-3 w-0 border-l border-dashed border-amber-600" /> Hunted Zeros γ_k
+                <span className="inline-block h-3 w-0 border-l border-dashed border-amber-600" /> Hunted Zeros{' '}
+                <span>
+                  γ<sub>k</sub>
+                </span>
               </span>
             </div>
           ) : (
@@ -492,13 +512,19 @@ export function PrimeWaveLab() {
                     <span className="inline-block h-0.5 w-4 bg-slate-900" /> True ψ(x) (Sieve)
                   </span>
                   <span className="flex items-center gap-1.5">
-                    <span className="inline-block h-0.5 w-4 bg-blue-600" /> Explicit ψ_K(x) (σ=0.5)
+                    <span className="inline-block h-0.5 w-4 bg-blue-600" />{' '}
+                    <span>
+                      Explicit ψ<sub>K</sub>(x) (σ=0.5)
+                    </span>
                   </span>
                 </>
               ) : (
                 <>
                   <span className="flex items-center gap-1.5">
-                    <span className="inline-block h-0.5 w-4 bg-blue-600" /> |ψ - ψ_K| (RH)
+                    <span className="inline-block h-0.5 w-4 bg-blue-600" />{' '}
+                    <span>
+                      |ψ − ψ<sub>K</sub>| (RH)
+                    </span>
                   </span>
                   <span className="flex items-center gap-1.5">
                     <span className="inline-block h-0.5 w-4 border-t border-dashed border-amber-600" /> √x ln²x / 8π Bound
@@ -513,7 +539,7 @@ export function PrimeWaveLab() {
             </div>
           )}
           <span className="font-mono text-slate-500">
-            RMS err: {explicitWave.rmsErrorRH.toFixed(2)}
+            RMS error: {explicitWave.rmsErrorRH.toFixed(2)}
             {breakRhEnabled ? ` → ${explicitWave.rmsErrorBroken.toFixed(2)}` : ''}
           </span>
         </div>
@@ -526,9 +552,7 @@ export function PrimeWaveLab() {
               <Sliders className="h-4 w-4 text-blue-600" />
               Wave &amp; RH Controls
             </h3>
-            <span className="text-[11px] font-mono text-slate-500">
-              {zeros.length} zeros
-            </span>
+            <span className="text-[11px] font-mono text-slate-500">{zeros.length} zeros</span>
           </div>
 
           {zeros.length < 40 && (
@@ -546,7 +570,9 @@ export function PrimeWaveLab() {
         <div className="p-3.5 space-y-4 text-xs">
           <label className="block space-y-1.5">
             <div className="flex justify-between font-medium text-slate-700">
-              <span>Max Prime Horizon (x_max)</span>
+              <span>
+                Max Prime Horizon (x<sub>max</sub>)
+              </span>
               <span className="font-mono text-slate-900">{xMax}</span>
             </div>
             <input
@@ -681,7 +707,7 @@ export function PrimeWaveLab() {
           <div className="rounded-md border border-stone-200 bg-stone-50/70 p-2.5 text-[11px] text-slate-600 leading-relaxed space-y-1">
             <div className="font-semibold text-slate-800">Theorem vs. Simulation</div>
             <p>
-              <strong>Theorem (von Koch / Explicit Formula):</strong> Every prime step in ψ(x) is encoded in the zero frequencies γ_k, and RH holds iff |ψ(x) − x| = O(√x ln²x).
+              <strong>Theorem (von Koch / Explicit Formula):</strong> Every prime step in ψ(x) is encoded in the zero frequencies γ<sub>k</sub>, and RH holds iff |ψ(x) − x| = O(√x ln²x).
             </p>
             <p>
               <strong>Counterfactual:</strong> Moving σ &gt; 0.5 simulates hypothetical instability; no off-line zero exists in ζ(s) within computed ranges.

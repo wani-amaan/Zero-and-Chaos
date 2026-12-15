@@ -65,12 +65,20 @@ export function AILab() {
       ctx.fillStyle = '#FFFFFF';
       ctx.fillRect(0, 0, width, height);
 
-      const padLeft = 52 * dpr;
+      const padLeft = 56 * dpr;
       const padRight = 22 * dpr;
-      const padTop = 22 * dpr;
-      const padBottom = 34 * dpr;
+      const padTop = 26 * dpr;
+      const padBottom = 38 * dpr;
       const plotW = width - padLeft - padRight;
       const plotH = height - padTop - padBottom;
+
+      const drawAxisLabels = (yTitle: string, xTitle: string) => {
+        ctx.fillStyle = '#475569';
+        ctx.font = `600 ${10 * dpr}px "Inter", sans-serif`;
+        ctx.fillText(yTitle, padLeft, 14 * dpr);
+        const tw = ctx.measureText(xTitle).width;
+        ctx.fillText(xTitle, padLeft + plotW - tw, height - 6 * dpr);
+      };
 
       ctx.strokeStyle = '#F1F5F9';
       ctx.lineWidth = 1 * dpr;
@@ -122,12 +130,13 @@ export function AILab() {
 
         ctx.fillStyle = '#64748B';
         ctx.font = `${10 * dpr}px "JetBrains Mono", monospace`;
-        ctx.fillText(maxLoss.toFixed(2), 8 * dpr, padTop + 10 * dpr);
-        ctx.fillText('0.00', 10 * dpr, padTop + plotH);
+        ctx.fillText(maxLoss.toFixed(2), 10 * dpr, padTop + 10 * dpr);
+        ctx.fillText('0.00', 12 * dpr, padTop + plotH);
         for (let i = 0; i <= 4; i++) {
           const epVal = Math.round((maxEp * i) / 4);
-          ctx.fillText(`ep=${epVal}`, toX(epVal) - 14 * dpr, height - 10 * dpr);
+          ctx.fillText(`ep=${epVal}`, toX(epVal) - 14 * dpr, height - 20 * dpr);
         }
+        drawAxisLabels('Training RMSE (Δγ)', 'Adam Optimization Epoch');
         return;
       }
 
@@ -150,6 +159,14 @@ export function AILab() {
         ctx.stroke();
         ctx.restore();
 
+        ctx.fillStyle = '#B45309';
+        ctx.font = `600 ${9.5 * dpr}px "JetBrains Mono", monospace`;
+        ctx.fillText(
+          `Outlier Threshold = ${isoResult.threshold.toFixed(2)}`,
+          padLeft + 6 * dpr,
+          toY(isoResult.threshold) - 5 * dpr
+        );
+
         for (const item of items) {
           const px = toX(0.5 * (item.gammaLeft + item.gammaRight));
           const py = toY(item.anomalyScore);
@@ -159,23 +176,24 @@ export function AILab() {
               : '#D97706'
             : 'rgba(15, 23, 42, 0.35)';
           ctx.beginPath();
-          ctx.arc(px, py, (item.isFlagged ? 4.2 : 2.3) * dpr, 0, Math.PI * 2);
+          ctx.arc(px, py, (item.isFlagged ? 4.4 : 2.5) * dpr, 0, Math.PI * 2);
           ctx.fill();
         }
 
         ctx.fillStyle = '#64748B';
         ctx.font = `${10 * dpr}px "JetBrains Mono", monospace`;
-        ctx.fillText('1.00', 10 * dpr, padTop + 10 * dpr);
-        ctx.fillText(isoResult.threshold.toFixed(2), 10 * dpr, toY(isoResult.threshold) + 3 * dpr);
-        ctx.fillText('0.00', 10 * dpr, padTop + plotH);
+        ctx.fillText('1.00', 12 * dpr, padTop + 10 * dpr);
+        ctx.fillText(isoResult.threshold.toFixed(2), 12 * dpr, toY(isoResult.threshold) + 3 * dpr);
+        ctx.fillText('0.00', 12 * dpr, padTop + plotH);
         for (let i = 0; i <= 4; i++) {
           const gVal = minG + ((maxG - minG) * i) / 4;
-          ctx.fillText(`t=${gVal.toFixed(0)}`, toX(gVal) - 16 * dpr, height - 10 * dpr);
+          ctx.fillText(`t=${gVal.toFixed(0)}`, toX(gVal) - 14 * dpr, height - 20 * dpr);
         }
+        drawAxisLabels('Isolation Anomaly Score', 'Critical-Line Height t');
         return;
       }
 
-      // K-Means 2D feature scatter: x = meanRatio (<r̃>), y = spacingStd (σ_s)
+      // K-Means 2D feature scatter: x = meanRatio (<r̃>), y = spacingStd (σ)
       const pts = kmeansResult.points;
       const minX = 0.25;
       const maxX = 0.72;
@@ -184,7 +202,6 @@ export function AILab() {
       const toX = (r: number) => padLeft + ((r - minX) / (maxX - minX)) * plotW;
       const toY = (std: number) => padTop + plotH - ((std - minY) / (maxY - minY)) * plotH;
 
-      // Theoretical reference crosshairs for GUE (<r̃>≈0.603) and Poisson (<r̃>≈0.386)
       ctx.save();
       ctx.setLineDash([4 * dpr, 4 * dpr]);
       ctx.strokeStyle = 'rgba(13, 148, 136, 0.45)';
@@ -199,12 +216,28 @@ export function AILab() {
       ctx.stroke();
       ctx.restore();
 
+      // Draw K-Means cluster centroids in projected 2D coordinates
+      for (const cId of [0, 1] as const) {
+        const group = pts.filter((p) => p.clusterId === cId);
+        if (group.length === 0) continue;
+        const mx = group.reduce((acc, p) => acc + p.meanRatio, 0) / group.length;
+        const my = group.reduce((acc, p) => acc + p.spacingStd, 0) / group.length;
+        const cx = toX(mx);
+        const cy = toY(my);
+        const isGueC = cId === kmeansResult.gueClusterId;
+        ctx.beginPath();
+        ctx.arc(cx, cy, 18 * dpr, 0, Math.PI * 2);
+        ctx.strokeStyle = isGueC ? 'rgba(13, 148, 136, 0.45)' : 'rgba(225, 29, 72, 0.45)';
+        ctx.lineWidth = 1.6 * dpr;
+        ctx.stroke();
+      }
+
       for (const p of pts) {
         const px = toX(Math.max(minX, Math.min(maxX, p.meanRatio)));
         const py = toY(Math.max(minY, Math.min(maxY, p.spacingStd)));
 
         if (p.source === 'poisson') {
-          ctx.fillStyle = 'rgba(225, 29, 72, 0.75)';
+          ctx.fillStyle = 'rgba(225, 29, 72, 0.78)';
           ctx.fillRect(px - 3.5 * dpr, py - 3.5 * dpr, 7 * dpr, 7 * dpr);
         } else if (p.source === 'gue') {
           ctx.fillStyle = 'rgba(13, 148, 136, 0.78)';
@@ -228,11 +261,15 @@ export function AILab() {
 
       ctx.fillStyle = '#64748B';
       ctx.font = `${10 * dpr}px "JetBrains Mono", monospace`;
-      ctx.fillText(`σ=${maxY.toFixed(1)}`, 6 * dpr, padTop + 10 * dpr);
-      ctx.fillText(`σ=${minY.toFixed(1)}`, 6 * dpr, padTop + plotH);
+      ctx.fillText(`σ=${maxY.toFixed(1)}`, 8 * dpr, padTop + 10 * dpr);
+      ctx.fillText(`σ=${minY.toFixed(1)}`, 8 * dpr, padTop + plotH);
       for (const rv of [0.3, 0.39, 0.5, 0.6, 0.7]) {
-        ctx.fillText(`r̃=${rv.toFixed(2)}`, toX(rv) - 18 * dpr, height - 10 * dpr);
+        ctx.fillText(`${rv.toFixed(2)}`, toX(rv) - 12 * dpr, height - 20 * dpr);
       }
+      drawAxisLabels(
+        'Spacing Std Dev σ',
+        'Adjacent Spacing Ratio ⟨r̃⟩  (Poisson ≈ 0.39  |  GUE ≈ 0.60)'
+      );
     };
 
     draw();
@@ -242,7 +279,7 @@ export function AILab() {
   }, [viewMode, mlpResult, isoResult, kmeansResult]);
 
   const updateHover = (clientX: number, rect: DOMRect) => {
-    const frac = Math.max(0, Math.min(1, (clientX - rect.left - 52) / Math.max(1, rect.width - 74)));
+    const frac = Math.max(0, Math.min(1, (clientX - rect.left - 56) / Math.max(1, rect.width - 78)));
 
     if (viewMode === 'mlp' && mlpResult.lossHistory.length > 0) {
       const idx = Math.min(
@@ -287,10 +324,12 @@ export function AILab() {
               </h2>
               <p className="text-xs text-slate-500">
                 {viewMode === 'mlp'
-                  ? `Trained on ${mlpResult.trainCount} zeros, tested on ${mlpResult.testCount} held-out zeros & cross-checked against Hardy Z(t).`
+                  ? zeros.length < 40
+                    ? `Small sample (${mlpResult.trainCount} train / ${mlpResult.testCount} test) — hunt [10–600] for richer validation.`
+                    : `Trained on ${mlpResult.trainCount} zeros, tested on ${mlpResult.testCount} held-out zeros & verified against Hardy Z(t).`
                   : viewMode === 'anomalies'
                   ? `Scored ${isoResult.items.length} consecutive spacings across ${treeCount} random isolation trees (${isoResult.flaggedCount} outliers flagged).`
-                  : `Clustered ${kmeansResult.points.length} spectral windows by spacing ratio ⟨r̃⟩ & variance (unsupervised purity ${(kmeansResult.clusterPurity * 100).toFixed(0)}%).`}
+                  : `Clustered ${kmeansResult.points.length} spectral windows by spacing ratio ⟨r̃⟩ & std dev (unsupervised purity ${(kmeansResult.clusterPurity * 100).toFixed(0)}%).`}
               </p>
             </div>
 
@@ -391,7 +430,7 @@ export function AILab() {
 
         {viewMode === 'mlp' && mlpResult.samples.length > 0 && (
           <section className="rounded-lg border border-stone-200 bg-white overflow-hidden">
-            <div className="px-4 py-2.5 border-b border-stone-200 bg-stone-50/70 flex items-center justify-between">
+            <div className="px-4 py-2.5 border-b border-stone-200 bg-stone-50/70 flex flex-wrap items-center justify-between gap-2">
               <h3 className="font-display text-sm font-semibold text-slate-900 flex items-center gap-1.5">
                 <CheckCircle2 className="h-4 w-4 text-emerald-600" />
                 Held-Out ML Predictions vs. Exact Hardy Z(t) + Brent Verification
@@ -405,11 +444,16 @@ export function AILab() {
                 <thead className="bg-stone-50 text-slate-500 border-b border-stone-200">
                   <tr>
                     <th className="px-3 py-1.5">#Zero</th>
-                    <th className="px-3 py-1.5">ML Guess γ̂</th>
-                    <th className="px-3 py-1.5">|ζ(½+iγ̂)|</th>
+                    <th className="px-3 py-1.5">
+                      ML Guess γ<sub>pred</sub>
+                    </th>
+                    <th className="px-3 py-1.5">
+                      |ζ(½ + iγ<sub>pred</sub>)|
+                    </th>
                     <th className="px-3 py-1.5">Brent Verified γ</th>
-                    <th className="px-3 py-1.5">|ζ(½+iγ)|</th>
-                    <th className="px-3 py-1.5">ML Err</th>
+                    <th className="px-3 py-1.5">|ζ(½ + iγ)|</th>
+                    <th className="px-3 py-1.5">ML Err Δγ</th>
+                    <th className="px-3 py-1.5">Status</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-stone-100">
@@ -425,6 +469,17 @@ export function AILab() {
                         {s.verifiedZetaMag !== null ? s.verifiedZetaMag.toExponential(1) : '—'}
                       </td>
                       <td className="px-3 py-1.5 text-slate-600">{s.predError.toFixed(4)}</td>
+                      <td className="px-3 py-1.5">
+                        <span
+                          className={`px-1.5 py-0.5 rounded text-[10px] font-semibold ${
+                            s.passedVerification
+                              ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                              : 'bg-amber-50 text-amber-700 border border-amber-200'
+                          }`}
+                        >
+                          {s.passedVerification ? 'Verified' : 'Unverified'}
+                        </span>
+                      </td>
                     </tr>
                   ))}
                 </tbody>
@@ -534,7 +589,7 @@ export function AILab() {
               <strong>Empirical ML:</strong> The MLP, Isolation Forest, and K-Means learn statistical structure directly from hunted zeros and GUE matrices.
             </p>
             <p>
-              <strong>Strict Verification:</strong> An ML height γ̂ is never accepted as a zero until Hardy Z(t) sign change + Brent root-finding drives |ζ(½+iγ)| &lt; 5×10⁻⁵.
+              <strong>Strict Verification:</strong> An ML height γ<sub>pred</sub> is never accepted as a zero until Hardy Z(t) sign change + Brent root-finding drives |ζ(½+iγ)| &lt; 5×10⁻⁵.
             </p>
           </div>
         </div>
