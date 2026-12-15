@@ -11,8 +11,6 @@ An interactive full-stack mathematical observatory exploring the **Riemann Zeta 
 
 **Live Website:** [https://zero-and-chaos.onrender.com](https://zero-and-chaos.onrender.com)
 
-[![Deploy to Render](https://render.com/images/deploy-to-render-button.svg)](https://render.com/deploy?repo=https://github.com/wani-amaan/Zero-and-Chaos)
-
 ---
 
 ## Core Laboratories
