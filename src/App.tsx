@@ -3,6 +3,7 @@ import { AnomalyInspector } from './components/AnomalyInspector';
 import { FormulaHeader } from './components/FormulaHeader';
 import { HardyWaveformCanvas } from './components/HardyWaveformCanvas';
 import { PrimeWaveLab } from './components/PrimeWaveLab';
+import { QuantumChaosLab } from './components/QuantumChaosLab';
 import { TheoryReferencePanel } from './components/TheoryReferencePanel';
 import { ZetaDomain2D } from './components/ZetaDomain2D';
 import { ZetaLandscape3D } from './components/ZetaLandscape3D';
@@ -36,26 +37,7 @@ export default function App() {
 
         {activeTab === 'prime-wave' && <PrimeWaveLab />}
 
-        {activeTab === 'quantum-chaos' && (
-          <section className="rounded-lg border border-stone-200 bg-white overflow-hidden">
-            <div className="px-4 py-3 border-b border-stone-200 flex flex-wrap items-center justify-between gap-2 bg-stone-50/70">
-              <div>
-                <h2 className="font-display text-lg font-semibold text-slate-900">
-                  Quantum Chaos &amp; GUE Random Matrix Laboratory
-                </h2>
-                <p className="text-xs text-slate-500">
-                  Toggleable views comparing unfolded Riemann zero spacings against live Hermitian GUE Jacobi eigenvalues and Poisson statistics.
-                </p>
-              </div>
-              <span className="text-[11px] font-mono px-2.5 py-1 rounded bg-stone-100 border border-stone-200 text-slate-600">
-                Checkpoint 4
-              </span>
-            </div>
-            <div className="p-10 text-center text-sm text-slate-500">
-              Ready to build in Checkpoint 4: Complex Hermitian Jacobi eigenvalue solver, Wigner semicircle unfolding, and Montgomery pair-correlation R₂(u).
-            </div>
-          </section>
-        )}
+        {activeTab === 'quantum-chaos' && <QuantumChaosLab />}
 
         {activeTab === 'ai-lab' && (
           <section className="rounded-lg border border-stone-200 bg-white overflow-hidden">
