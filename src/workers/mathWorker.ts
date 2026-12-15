@@ -7,8 +7,16 @@ import {
 } from '../math/zetaCore';
 
 export type WorkerRequest =
-  | { id: string; type: 'HUNT_ZEROS'; payload: { tMin: number; tMax: number } }
-  | { id: string; type: 'EVAL_HARDY_Z_CURVE'; payload: { tMin: number; tMax: number; samples: number } }
+  | {
+      id: string;
+      type: 'HUNT_ZEROS';
+      payload: { tMin: number; tMax: number; lehmerThreshold?: number };
+    }
+  | {
+      id: string;
+      type: 'EVAL_HARDY_Z_CURVE';
+      payload: { tMin: number; tMax: number; samples: number };
+    }
   | { id: string; type: 'GET_BORWEIN_WEIGHTS'; payload: { n?: number } };
 
 export type WorkerResponse =
@@ -26,7 +34,9 @@ self.onmessage = (event: MessageEvent<WorkerRequest>) => {
 
   try {
     if (type === 'HUNT_ZEROS') {
-      const result = huntZeros(payload.tMin, payload.tMax);
+      const result = huntZeros(payload.tMin, payload.tMax, {
+        lehmerThreshold: payload.lehmerThreshold,
+      });
       const response: WorkerResponse = { id, type: 'HUNT_ZEROS_RESULT', payload: result };
       self.postMessage(response);
       return;

@@ -1,9 +1,10 @@
 /**
- * ZETA-LAB Core Analytical Engine
- * Zero-hardcoding implementation of Complex Arithmetic, Lanczos Log-Gamma,
- * Borwein Chebyshev-Accelerated Zeta, Euler-Maclaurin Summation,
- * Riemann-Siegel Hardy Z(t) (C0 + C1), Brent Root-Finding, Gram Points,
- * and Lehmer Pair / Tangency Anomaly Detection.
+ * ZETA-LAB Core Analytical Engine (Audited)
+ * Zero-hardcoding implementation of Complex Arithmetic, Overflow-Safe Lanczos Log-Gamma,
+ * Borwein Chebyshev-Accelerated Zeta (with denominator-singularity guard),
+ * Euler-Maclaurin Summation, Log-Space Functional Equation Reflection,
+ * Riemann-Siegel Hardy Z(t) (C0 + C1), Brent Root-Finding with Bracket Uncertainty,
+ * Closed-Contour Phase Winding Validation, Gram Points, and Configurable Lehmer Detection.
  */
 
 export interface Complex {
@@ -11,14 +12,61 @@ export interface Complex {
   im: number;
 }
 
+export type ZetaMethod =
+  | 'pole-singularity'
+  | 'trivial-zero'
+  | 'borwein'
+  | 'euler-maclaurin'
+  | 'functional-equation-reflection';
+
+export type EvaluationStatus =
+  | 'verified-region'
+  | 'singularity'
+  | 'trivial-zero'
+  | 'near-non-trivial-zero';
+
+export interface ZetaEvaluation {
+  value: Complex;
+  isPole: boolean;
+  method: ZetaMethod;
+  estimatedPrecisionDigits: number;
+  estimatedError: number;
+  evaluationStatus: EvaluationStatus;
+}
+
+export type VerificationStatus = 'verified' | 'isolated' | 'candidate';
+
+export interface WindingValidationResult {
+  beta: number;
+  gamma: number;
+  radius: number;
+  stepsUsed: number;
+  rawWinding: number;
+  windingNumber: number;
+  maxStepPhaseJump: number;
+  minContourMag: number;
+  maxContourMag: number;
+  samplingSufficient: boolean;
+  isVerifiedSimpleZero: boolean;
+}
+
 export interface HuntedZero {
-  index: number;          // Sequential index within hunt
-  gamma: number;          // Imaginary part t where Z(t) = 0 on Re(s) = 1/2
-  zResidual: number;      // |Z(gamma)| verification error
-  gramIndex: number;      // Enclosing Gram interval k where g_k <= gamma < g_{k+1}
-  unfoldedSpacing: number | null; // Normalized delta_n to next zero
-  isLehmerPair: boolean;  // delta_n < 0.15
+  index: number;
+  beta: number;
+  gamma: number;
+  zResidual: number;
+  zetaResidual: number;
+  uncertaintyBound: number;
+  gramIndex: number;
+  unfoldedSpacing: number | null;
+  isLehmerPair: boolean;
   detectionMethod: 'brent-sign-change' | 'local-min-subdivision';
+  verificationStatus: VerificationStatus;
+  numericalMethod: 'euler-maclaurin' | 'riemann-siegel-c0-c1';
+  windingNumber: number | null;
+  rawWinding: number | null;
+  vortexVerified: boolean;
+  windingSamplingSufficient: boolean;
 }
 
 export interface GramPoint {
@@ -35,9 +83,17 @@ export interface GramAnomaly {
   type: 'gram-violation-empty' | 'gram-violation-multi' | 'lehmer-pair';
 }
 
+export interface HuntOptions {
+  lehmerThreshold?: number;
+}
+
 export interface HuntResult {
+  requestedMin: number;
+  requestedMax: number;
   tMin: number;
   tMax: number;
+  lehmerThreshold: number;
+  durationMs: number;
   zeros: HuntedZero[];
   gramPoints: GramPoint[];
   anomalies: GramAnomaly[];
@@ -104,12 +160,18 @@ export const cCos = (z: Complex): Complex => ({
   im: -Math.sin(z.re) * Math.sinh(z.im),
 });
 
+function wrapAngle(rad: number): number {
+  let a = rad % (2 * Math.PI);
+  if (a > Math.PI) a -= 2 * Math.PI;
+  if (a <= -Math.PI) a += 2 * Math.PI;
+  return a;
+}
+
 // ---------------------------------------------------------------------------
-// 2. Complex Log-Gamma via Lanczos Approximation (g = 7) + Reflection
+// 2. Overflow-Safe Complex Log-Gamma via Lanczos (g = 7) + Reflection
 // ---------------------------------------------------------------------------
 
 const LANCZOS_G = 7;
-// Standard Lanczos series weights for g = 7, n = 9
 const LANCZOS_P = [
   0.99999999999980993,
   676.5203681218851,
@@ -124,14 +186,23 @@ const LANCZOS_P = [
 
 const LN_SQRT_2PI = 0.5 * Math.log(2 * Math.PI);
 
+function cLogSinPi(z: Complex): Complex {
+  const x = Math.PI * z.re;
+  const y = Math.PI * z.im;
+  if (Math.abs(y) > 20) {
+    const absY = Math.abs(y);
+    const im = y > 0 ? wrapAngle(Math.PI / 2 - x) : wrapAngle(x - Math.PI / 2);
+    return { re: absY - Math.LN2, im };
+  }
+  return cLog(cSin({ re: x, im: y }));
+}
+
 export function cLogGamma(z: Complex): Complex {
   if (z.re < 0.5) {
-    // Euler reflection: ln Gamma(z) = ln(pi) - ln(sin(pi*z)) - ln Gamma(1 - z)
     const oneMinusZ = cSub({ re: 1, im: 0 }, z);
-    const piZ = { re: Math.PI * z.re, im: Math.PI * z.im };
-    const sinPiZ = cSin(piZ);
+    const logSinPiZ = cLogSinPi(z);
     return cSub(
-      cSub({ re: Math.log(Math.PI), im: 0 }, cLog(sinPiZ)),
+      cSub({ re: Math.log(Math.PI), im: 0 }, logSinPiZ),
       cLogGamma(oneMinusZ)
     );
   }
@@ -154,18 +225,12 @@ export function cLogGamma(z: Complex): Complex {
 }
 
 // ---------------------------------------------------------------------------
-// 3. Borwein's Chebyshev-Accelerated Weights & Zeta Evaluator
+// 3. Borwein Weights & Analytic Zeta Evaluator
 // ---------------------------------------------------------------------------
 
-/**
- * Computes Borwein's weights d_k = n * sum_{i=0}^{k} ((n+i-1)! * 4^i) / ((n-i)! * (2i)!)
- * using an exact multiplicative recurrence to avoid factorial overflow.
- * Default n = 20 keeps d_20 ~ 4.9e14 < 2^53 (exact in IEEE-754 float64)
- * while achieving ~1e-16 truncation error.
- */
 export function computeBorweinWeights(n = 20): Float64Array {
   const d = new Float64Array(n + 1);
-  let term = 1; // i = 0 term: n * (n-1)! / (n! * 0!) = 1
+  let term = 1;
   d[0] = term;
   for (let i = 1; i <= n; i++) {
     term = (term * 4 * (n + i - 1) * (n - i + 1)) / ((2 * i - 1) * (2 * i));
@@ -177,33 +242,128 @@ export function computeBorweinWeights(n = 20): Float64Array {
 const DEFAULT_BORWEIN_N = 20;
 const DEFAULT_BORWEIN_WEIGHTS = computeBorweinWeights(DEFAULT_BORWEIN_N);
 
+export function isTrivialZero(s: Complex, tol = 1e-11): boolean {
+  return (
+    Math.abs(s.im) < tol &&
+    s.re < -1 &&
+    Math.abs(s.re / 2 - Math.round(s.re / 2)) < tol
+  );
+}
+
+function estimateDigits(err: number, mag: number): number {
+  const rel = err / Math.max(1e-12, mag);
+  if (!Number.isFinite(rel) || rel <= 0) return 15;
+  return Math.max(1, Math.min(15, Math.floor(-Math.log10(rel))));
+}
+
 /**
- * Evaluates zeta(s) via Borwein's Algorithm 2 (fast & accurate for Re(s) >= 0 and |Im(s)| <= 35),
- * using Riemann's functional equation for Re(s) < 0 and Euler-Maclaurin for higher |Im(s)|.
+ * Full complex-plane zeta(s) with pole, trivial zero, precision, error, and status metadata.
  */
-export function zeta(s: Complex): Complex {
-  if (Math.abs(s.re - 1) < 1e-12 && Math.abs(s.im) < 1e-12) {
-    return { re: Infinity, im: 0 };
+export function zetaDetailed(s: Complex): ZetaEvaluation {
+  const poleDist = Math.hypot(s.re - 1, s.im);
+  if (poleDist < 1e-11) {
+    return {
+      value: { re: NaN, im: NaN },
+      isPole: true,
+      method: 'pole-singularity',
+      estimatedPrecisionDigits: 0,
+      estimatedError: Infinity,
+      evaluationStatus: 'singularity',
+    };
   }
 
-  // Functional equation reflection for Re(s) < 0:
-  // zeta(s) = 2^s * pi^(s-1) * sin(pi*s/2) * Gamma(1-s) * zeta(1-s)
+  if (isTrivialZero(s)) {
+    return {
+      value: { re: 0, im: 0 },
+      isPole: false,
+      method: 'trivial-zero',
+      estimatedPrecisionDigits: 15,
+      estimatedError: 0,
+      evaluationStatus: 'trivial-zero',
+    };
+  }
+
+  const nearPole = poleDist < 0.05;
+  const nearTrivial =
+    Math.abs(s.im) < 0.05 && s.re < -1.5 && Math.abs(s.re / 2 - Math.round(s.re / 2)) < 0.05;
+
   if (s.re < 0) {
     const oneMinusS = cSub({ re: 1, im: 0 }, s);
-    const zReflected = zeta(oneMinusS);
-    const twoPowS = cPowRealBase(2, s);
-    const piPowSm1 = cPowRealBase(Math.PI, { re: s.re - 1, im: s.im });
-    const sinHalfPiS = cSin({ re: (Math.PI * s.re) / 2, im: (Math.PI * s.im) / 2 });
-    const gamma1mS = cExp(cLogGamma(oneMinusS));
-    return cMul(cMul(cMul(twoPowS, piPowSm1), cMul(sinHalfPiS, gamma1mS)), zReflected);
+    const zReflected = zetaDetailed(oneMinusS);
+    if (zReflected.isPole) {
+      return {
+        value: { re: 0, im: 0 },
+        isPole: false,
+        method: 'trivial-zero',
+        estimatedPrecisionDigits: 15,
+        estimatedError: 0,
+        evaluationStatus: 'trivial-zero',
+      };
+    }
+    const logPiTerm = { re: (s.re - 0.5) * Math.log(Math.PI), im: s.im * Math.log(Math.PI) };
+    const lg1 = cLogGamma({ re: 0.5 * oneMinusS.re, im: 0.5 * oneMinusS.im });
+    const lg2 = cLogGamma({ re: 0.5 * s.re, im: 0.5 * s.im });
+    const chi = cExp(cSub(cAdd(logPiTerm, lg1), lg2));
+    const value = cMul(chi, zReflected.value);
+    const mag = cAbs(value);
+    const estimatedError = Math.max(
+      1e-15,
+      cAbs(chi) * zReflected.estimatedError + mag * 5e-14
+    );
+    return {
+      value,
+      isPole: false,
+      method: 'functional-equation-reflection',
+      estimatedPrecisionDigits: estimateDigits(estimatedError, mag),
+      estimatedError,
+      evaluationStatus: nearTrivial ? 'trivial-zero' : 'verified-region',
+    };
   }
 
-  // Borwein suffers alternating-sum cancellation at large |Im(s)|; switch smoothly to Euler-Maclaurin
-  if (Math.abs(s.im) > 8) {
-    return zetaEulerMaclaurin(s);
+  const twoPow1mS = cPowRealBase(2, { re: 1 - s.re, im: -s.im });
+  const borweinDenomMag = Math.hypot(1 - twoPow1mS.re, -twoPow1mS.im);
+
+  if (Math.abs(s.im) <= 8 && borweinDenomMag > 1e-3) {
+    const value = zetaBorwein(s, DEFAULT_BORWEIN_WEIGHTS);
+    const mag = cAbs(value);
+    const estimatedError = Math.max(
+      1e-14,
+      (mag * 1e-13) / Math.max(0.05, borweinDenomMag)
+    );
+    return {
+      value,
+      isPole: false,
+      method: 'borwein',
+      estimatedPrecisionDigits: estimateDigits(estimatedError, mag),
+      estimatedError,
+      evaluationStatus: nearPole ? 'singularity' : 'verified-region',
+    };
   }
 
-  return zetaBorwein(s, DEFAULT_BORWEIN_WEIGHTS);
+  const { value, lastTermMag } = zetaEulerMaclaurinWithErr(s);
+  const mag = cAbs(value);
+  const estimatedError = Math.max(1e-14, lastTermMag * 2 + mag * 5e-14);
+  const nearNonTrivial =
+    !nearPole && s.re >= 0 && s.re <= 1 && Math.abs(s.im) > 10 && mag < 0.08;
+
+  return {
+    value,
+    isPole: false,
+    method: 'euler-maclaurin',
+    estimatedPrecisionDigits: estimateDigits(estimatedError, mag),
+    estimatedError,
+    evaluationStatus: nearPole
+      ? 'singularity'
+      : nearNonTrivial
+      ? 'near-non-trivial-zero'
+      : 'verified-region',
+  };
+}
+
+export function zeta(s: Complex): Complex {
+  const res = zetaDetailed(s);
+  if (res.isPole) return { re: Infinity, im: 0 };
+  return res.value;
 }
 
 export function zetaBorwein(s: Complex, weights: Float64Array = DEFAULT_BORWEIN_WEIGHTS): Complex {
@@ -215,13 +375,11 @@ export function zetaBorwein(s: Complex, weights: Float64Array = DEFAULT_BORWEIN_
 
   for (let k = 0; k < n; k++) {
     const coeff = (k % 2 === 0 ? 1 : -1) * (weights[k] - dn);
-    // (k + 1)^(-s)
     const invPow = cPowRealBase(k + 1, { re: -s.re, im: -s.im });
     sumRe += coeff * invPow.re;
     sumIm += coeff * invPow.im;
   }
 
-  // -1 / (dn * (1 - 2^(1-s)))
   const twoPow1mS = cPowRealBase(2, { re: 1 - s.re, im: -s.im });
   const denom = cMul({ re: -dn, im: 0 }, { re: 1 - twoPow1mS.re, im: -twoPow1mS.im });
 
@@ -229,12 +387,9 @@ export function zetaBorwein(s: Complex, weights: Float64Array = DEFAULT_BORWEIN_
 }
 
 // ---------------------------------------------------------------------------
-// 4. Euler-Maclaurin Summation (General Complex Plane at High |Im(s)|)
+// 4. Euler-Maclaurin Summation (Akiyama-Tanigawa Bernoulli Numbers)
 // ---------------------------------------------------------------------------
 
-/**
- * Dynamically computes even Bernoulli numbers B_{2k} via the Akiyama-Tanigawa algorithm.
- */
 function computeEvenBernoulli(count: number): number[] {
   const maxM = 2 * count;
   const A = new Float64Array(maxM + 1);
@@ -254,11 +409,10 @@ function computeEvenBernoulli(count: number): number[] {
 
 const EVEN_BERNOULLI = computeEvenBernoulli(8); // B_2 .. B_16
 
-export function zetaEulerMaclaurin(s: Complex): Complex {
+function zetaEulerMaclaurinWithErr(s: Complex): { value: Complex; lastTermMag: number } {
   const absT = Math.abs(s.im);
   const N = Math.max(30, Math.min(2500, Math.ceil(absT * 0.75) + 16));
 
-  // Main Dirichlet partial sum up to N - 1
   let sumRe = 0;
   let sumIm = 0;
   for (let n = 1; n < N; n++) {
@@ -268,24 +422,18 @@ export function zetaEulerMaclaurin(s: Complex): Complex {
   }
 
   const NpowNegS = cPowRealBase(N, { re: -s.re, im: -s.im });
-  // Integral term: N^(1 - s) / (s - 1)
   const Npow1mS = cMul({ re: N, im: 0 }, NpowNegS);
   const integralTerm = cDiv(Npow1mS, { re: s.re - 1, im: s.im });
-
-  // Half boundary term: 0.5 * N^(-s)
   const halfTerm = { re: 0.5 * NpowNegS.re, im: 0.5 * NpowNegS.im };
 
-  // Asymptotic Bernoulli correction series
   let corrRe = 0;
   let corrIm = 0;
-  // Running Pochhammer factor: s*(s+1)*...*(s+2k-2) / (N^(2k-1) * (2k)!)
   let factor = cDiv(s, { re: N, im: 0 });
   const invN2 = 1 / (N * N);
+  let lastTermMag = 0;
 
   for (let k = 1; k <= EVEN_BERNOULLI.length; k++) {
     const b2k = EVEN_BERNOULLI[k - 1];
-    const weight = b2k / (2 * k * (2 * k - 1 === 0 ? 1 : 1));
-    // Wait: exact term is (B_{2k}/(2k)!) * s(s+1)...(s+2k-2) * N^{-(s+2k-1)}
     if (k === 1) {
       factor = cDiv(s, { re: 2 * N, im: 0 });
     } else {
@@ -293,29 +441,34 @@ export function zetaEulerMaclaurin(s: Complex): Complex {
       const m2 = { re: s.re + (2 * k - 2), im: s.im };
       const num = cMul(m1, m2);
       const denomScalar = (2 * k - 1) * (2 * k);
-      factor = cMul(factor, { re: (num.re * invN2) / denomScalar, im: (num.im * invN2) / denomScalar });
+      factor = cMul(factor, {
+        re: (num.re * invN2) / denomScalar,
+        im: (num.im * invN2) / denomScalar,
+      });
     }
-    void weight;
     const term = cMul({ re: b2k * factor.re, im: b2k * factor.im }, NpowNegS);
     corrRe += term.re;
     corrIm += term.im;
+    lastTermMag = cAbs(term);
   }
 
   return {
-    re: sumRe + integralTerm.re + halfTerm.re + corrRe,
-    im: sumIm + integralTerm.im + halfTerm.im + corrIm,
+    value: {
+      re: sumRe + integralTerm.re + halfTerm.re + corrRe,
+      im: sumIm + integralTerm.im + halfTerm.im + corrIm,
+    },
+    lastTermMag,
   };
+}
+
+export function zetaEulerMaclaurin(s: Complex): Complex {
+  return zetaEulerMaclaurinWithErr(s).value;
 }
 
 // ---------------------------------------------------------------------------
 // 5. Riemann-Siegel Theta(t) & Hardy Z(t) Function
 // ---------------------------------------------------------------------------
 
-/**
- * Riemann-Siegel phase angle:
- * theta(t) = Im(ln Gamma(1/4 + i*t/2)) - (t/2)*ln(pi)
- * Uses exact Lanczos for |t| <= 200 and Stirling asymptotic series for |t| > 200.
- */
 export function riemannSiegelTheta(t: number): number {
   if (Math.abs(t) <= 200) {
     const lg = cLogGamma({ re: 0.25, im: t / 2 });
@@ -335,10 +488,6 @@ export function riemannSiegelTheta(t: number): number {
   return t >= 0 ? val : -val;
 }
 
-/**
- * Evaluates Psi(p) = cos(2*pi*(p^2 - p - 1/16)) / cos(2*pi*p)
- * with exact Taylor expansion around the removable singularities p = 1/4, 3/4.
- */
 function psi0(p: number): number {
   const u = p - 0.5;
   const r = Math.abs(u) - 0.25;
@@ -349,14 +498,8 @@ function psi0(p: number): number {
   return Math.cos(2 * Math.PI * (p * p - p - 1 / 16)) / Math.cos(2 * Math.PI * p);
 }
 
-/**
- * Central finite-difference derivative of Psi(p) for C1(p) = -(1 / (96*pi^2)) * Psi'''(p).
- * Using a small step h = 5e-4 away from singularities (or smooth near singularity since Psi is entire).
- */
 function psiThirdDerivative(p: number): number {
   const h = 1e-3;
-  // 5-point central stencil for 3rd derivative:
-  // f'''(x) ~ (-f(x-2h) + 2f(x-h) - 2f(x+h) + f(x+2h)) / (2 h^3)
   const fM2 = psi0(p - 2 * h);
   const fM1 = psi0(p - h);
   const fP1 = psi0(p + h);
@@ -364,15 +507,11 @@ function psiThirdDerivative(p: number): number {
   return (-fM2 + 2 * fM1 - 2 * fP1 + fP2) / (2 * h * h * h);
 }
 
-/**
- * Real-valued Hardy Z-function: Z(t) = e^(i*theta(t)) * zeta(1/2 + i*t).
- * Uses Borwein evaluation for |t| < 25 and Riemann-Siegel (C0 + C1) for |t| >= 25.
- */
 export function hardyZ(t: number): number {
   const absT = Math.abs(t);
   if (absT < 400) {
-    const zVal = zeta({ re: 0.5, im: t });
-    const th = riemannSiegelTheta(t);
+    const zVal = zeta({ re: 0.5, im: absT });
+    const th = riemannSiegelTheta(absT);
     return Math.cos(th) * zVal.re - Math.sin(th) * zVal.im;
   }
 
@@ -387,7 +526,7 @@ export function hardyZ(t: number): number {
   }
   mainSum *= 2;
 
-  const sign = N % 2 === 1 ? 1 : -1; // (-1)^(N-1)
+  const sign = N % 2 === 1 ? 1 : -1;
   const scale0 = Math.pow(absT / (2 * Math.PI), -0.25);
   const c0 = psi0(p);
   const c1 = -(1 / (96 * Math.PI * Math.PI)) * psiThirdDerivative(p);
@@ -397,23 +536,107 @@ export function hardyZ(t: number): number {
 }
 
 // ---------------------------------------------------------------------------
-// 6. Brent's Root-Finder, Gram Points & Automated Zero Hunter
+// 6. Closed-Contour Phase Winding Validator (Argument Principle)
 // ---------------------------------------------------------------------------
 
-export function brentRoot(
+/**
+ * Evaluates closed-contour phase winding (1 / 2*pi) * sum Delta arg zeta(s)
+ * around s_0 = beta + i*gamma. For a simple zero, windingNumber === +1;
+ * for the simple pole at s = 1, windingNumber === -1.
+ */
+export function validateZeroWinding(
+  beta: number,
+  gamma: number,
+  radius = 0.015,
+  initialSteps = 32
+): WindingValidationResult {
+  const sampleCircle = (steps: number, r: number) => {
+    const phaseOffset = 0.13;
+    const vals: Complex[] = [];
+    let minMag = Infinity;
+    let maxMag = 0;
+
+    for (let k = 0; k < steps; k++) {
+      const theta = phaseOffset + (2 * Math.PI * k) / steps;
+      const pt: Complex = {
+        re: beta + r * Math.cos(theta),
+        im: gamma + r * Math.sin(theta),
+      };
+      const ev = zetaDetailed(pt);
+      const val = ev.isPole ? { re: Infinity, im: 0 } : ev.value;
+      const mag = cAbs(val);
+      if (mag < minMag) minMag = mag;
+      if (mag > maxMag) maxMag = mag;
+      vals.push(val);
+    }
+
+    let sumDelta = 0;
+    let maxJump = 0;
+    for (let k = 0; k < steps; k++) {
+      const a0 = cArg(vals[k]);
+      const a1 = cArg(vals[(k + 1) % steps]);
+      const d = wrapAngle(a1 - a0);
+      sumDelta += d;
+      const absD = Math.abs(d);
+      if (absD > maxJump) maxJump = absD;
+    }
+
+    const rawWinding = sumDelta / (2 * Math.PI);
+    const windingNumber = Math.round(rawWinding);
+    const samplingSufficient =
+      Number.isFinite(rawWinding) &&
+      maxJump < 0.7 * Math.PI &&
+      Math.abs(rawWinding - windingNumber) < 0.15;
+
+    return {
+      stepsUsed: steps,
+      rawWinding,
+      windingNumber,
+      maxStepPhaseJump: maxJump,
+      minContourMag: minMag,
+      maxContourMag: maxMag,
+      samplingSufficient,
+    };
+  };
+
+  let res = sampleCircle(initialSteps, radius);
+  if (!res.samplingSufficient) {
+    res = sampleCircle(initialSteps * 2, radius);
+  }
+
+  return {
+    beta,
+    gamma,
+    radius,
+    ...res,
+    isVerifiedSimpleZero: res.samplingSufficient && res.windingNumber === 1,
+  };
+}
+
+// ---------------------------------------------------------------------------
+// 7. Brent's Root-Finder (with Bracket Uncertainty), Gram Points & Zero Hunter
+// ---------------------------------------------------------------------------
+
+export interface RootBracketResult {
+  root: number;
+  uncertainty: number;
+  converged: boolean;
+}
+
+export function brentRootDetailed(
   fn: (x: number) => number,
   aIn: number,
   bIn: number,
   tol = 1e-12,
   maxIter = 100
-): number {
+): RootBracketResult {
   let a = aIn;
   let b = bIn;
   let fa = fn(a);
   let fb = fn(b);
 
-  if (Math.abs(fa) < 1e-15) return a;
-  if (Math.abs(fb) < 1e-15) return b;
+  if (Math.abs(fa) < 1e-15) return { root: a, uncertainty: 1e-15, converged: true };
+  if (Math.abs(fb) < 1e-15) return { root: b, uncertainty: 1e-15, converged: true };
   if (fa * fb > 0) {
     throw new Error(`brentRoot requires a sign change bracket: f(${a})=${fa}, f(${b})=${fb}`);
   }
@@ -449,7 +672,7 @@ export function brentRoot(
     const xm = 0.5 * (cPt - b);
 
     if (Math.abs(xm) <= tol1 || fb === 0) {
-      return b;
+      return { root: b, uncertainty: Math.max(Math.abs(xm), eps * Math.abs(b)), converged: true };
     }
 
     if (Math.abs(e) >= tol1 && Math.abs(fa) > Math.abs(fb)) {
@@ -492,18 +715,23 @@ export function brentRoot(
     fb = fn(b);
   }
 
-  return b;
+  return { root: b, uncertainty: Math.abs(cPt - b) * 0.5, converged: false };
 }
 
-/**
- * Solves theta(g_k) = k * pi numerically via damped Newton-Raphson.
- */
+export function brentRoot(
+  fn: (x: number) => number,
+  aIn: number,
+  bIn: number,
+  tol = 1e-12,
+  maxIter = 100
+): number {
+  return brentRootDetailed(fn, aIn, bIn, tol, maxIter).root;
+}
+
 export function findGramPoint(k: number): GramPoint {
   const target = k * Math.PI;
-  // Asymptotic initial guess via Lambert W approximation: t ~ 2*pi*exp(1 + W((k + 1/8)/e))
   let t = Math.max(9.66, 2 * Math.PI * Math.max(1.5, k + 1.5));
-  // Coarse Newton steps using asymptotic derivative theta'(t) ~ 0.5 * ln(t / (2*pi))
-  for (let i = 0; i < 40; i++) {
+  for (let i = 0; i < 45; i++) {
     const th = riemannSiegelTheta(t);
     const err = th - target;
     if (Math.abs(err) < 1e-13) {
@@ -516,82 +744,105 @@ export function findGramPoint(k: number): GramPoint {
   return { k, t, thetaError: riemannSiegelTheta(t) - target };
 }
 
-/**
- * Dynamically hunts all non-trivial zeros in [tMin, tMax] using adaptive sampling,
- * Brent root refinement, and local-minimum subdivision to guard against tight Lehmer pairs.
- */
-export function huntZeros(tMinInput: number, tMaxInput: number): HuntResult {
-  const tMin = Math.max(10, Math.min(tMinInput, tMaxInput));
+export function huntZeros(
+  tMinInput: number,
+  tMaxInput: number,
+  options: HuntOptions = {}
+): HuntResult {
+  const startedAt = typeof performance !== 'undefined' ? performance.now() : Date.now();
+  const lehmerThreshold = options.lehmerThreshold ?? 0.15;
+
+  const requestedMin = tMinInput;
+  const requestedMax = tMaxInput;
+  const tMin = Math.max(0, Math.min(tMinInput, tMaxInput));
   const tMax = Math.max(tMin + 1, tMaxInput);
 
-  const rawRoots: Array<{ gamma: number; method: HuntedZero['detectionMethod'] }> = [];
+  const scanStart = Math.max(8, tMin);
+  const rawRoots: Array<{
+    gamma: number;
+    uncertainty: number;
+    converged: boolean;
+    method: HuntedZero['detectionMethod'];
+  }> = [];
 
-  let t = tMin;
-  let zPrev = hardyZ(t);
-  let tPrevPrev = t;
-  let zPrevPrev = zPrev;
-  let stepIndex = 0;
+  if (scanStart < tMax) {
+    let t = scanStart;
+    let zPrev = hardyZ(t);
+    let tPrevPrev = t;
+    let zPrevPrev = zPrev;
+    let stepIndex = 0;
 
-  while (t < tMax) {
-    // At least ~6 samples per mean zero spacing 2*pi / ln(t/(2*pi))
-    const localDensity = Math.max(1, Math.log(Math.max(20, t) / (2 * Math.PI)) / (2 * Math.PI));
-    const dt = Math.min(0.25, 0.16 / localDensity);
-    const tNext = Math.min(tMax, t + dt);
-    const zNext = hardyZ(tNext);
+    while (t < tMax) {
+      const localDensity = Math.max(1, Math.log(Math.max(20, t) / (2 * Math.PI)) / (2 * Math.PI));
+      const dt = Math.min(0.25, 0.15 / localDensity);
+      const tNext = Math.min(tMax, t + dt);
+      const zNext = hardyZ(tNext);
 
-    if (zPrev === 0) {
-      rawRoots.push({ gamma: t, method: 'brent-sign-change' });
-    } else if (zPrev * zNext < 0) {
-      const root = brentRoot(hardyZ, t, tNext, 1e-12);
-      rawRoots.push({ gamma: root, method: 'brent-sign-change' });
-    } else if (
-      stepIndex >= 2 &&
-      Math.abs(zPrev) < Math.abs(zPrevPrev) &&
-      Math.abs(zPrev) < Math.abs(zNext) &&
-      Math.abs(zPrev) < 0.35
-    ) {
-      // Safeguard against double sign changes / near-tangencies inside a single grid step
-      const subSteps = 20;
-      const subDt = (tNext - tPrevPrev) / subSteps;
-      let st = tPrevPrev;
-      let szPrev = hardyZ(st);
-      for (let j = 1; j <= subSteps; j++) {
-        const stNext = tPrevPrev + j * subDt;
-        const szNext = hardyZ(stNext);
-        if (szPrev * szNext < 0) {
-          const root = brentRoot(hardyZ, st, stNext, 1e-12);
-          rawRoots.push({ gamma: root, method: 'local-min-subdivision' });
+      if (zPrev === 0) {
+        rawRoots.push({ gamma: t, uncertainty: 1e-14, converged: true, method: 'brent-sign-change' });
+      } else if (zPrev * zNext < 0) {
+        const res = brentRootDetailed(hardyZ, t, tNext, 1e-12);
+        rawRoots.push({
+          gamma: res.root,
+          uncertainty: res.uncertainty,
+          converged: res.converged,
+          method: 'brent-sign-change',
+        });
+      } else if (
+        stepIndex >= 2 &&
+        Math.abs(zPrev) < Math.abs(zPrevPrev) &&
+        Math.abs(zPrev) < Math.abs(zNext) &&
+        Math.abs(zPrev) < 0.35
+      ) {
+        const subSteps = 24;
+        const subDt = (tNext - tPrevPrev) / subSteps;
+        let st = tPrevPrev;
+        let szPrev = hardyZ(st);
+        for (let j = 1; j <= subSteps; j++) {
+          const stNext = tPrevPrev + j * subDt;
+          const szNext = hardyZ(stNext);
+          if (szPrev * szNext < 0) {
+            const res = brentRootDetailed(hardyZ, st, stNext, 1e-12);
+            rawRoots.push({
+              gamma: res.root,
+              uncertainty: res.uncertainty,
+              converged: res.converged,
+              method: 'local-min-subdivision',
+            });
+          }
+          st = stNext;
+          szPrev = szNext;
         }
-        st = stNext;
-        szPrev = szNext;
       }
-    }
 
-    tPrevPrev = t;
-    zPrevPrev = zPrev;
-    t = tNext;
-    zPrev = zNext;
-    stepIndex++;
+      tPrevPrev = t;
+      zPrevPrev = zPrev;
+      t = tNext;
+      zPrev = zNext;
+      stepIndex++;
+    }
   }
 
-  // Deduplicate roots closer than 1e-7
   rawRoots.sort((a, b) => a.gamma - b.gamma);
   const uniqueRoots: typeof rawRoots = [];
   for (const r of rawRoots) {
-    if (uniqueRoots.length === 0 || Math.abs(r.gamma - uniqueRoots[uniqueRoots.length - 1].gamma) > 1e-7) {
+    if (
+      r.gamma >= tMin &&
+      r.gamma <= tMax &&
+      (uniqueRoots.length === 0 || Math.abs(r.gamma - uniqueRoots[uniqueRoots.length - 1].gamma) > 1e-7)
+    ) {
       uniqueRoots.push(r);
     }
   }
 
-  // Compute enclosing Gram points covering [tMin, tMax]
-  const startK = Math.max(-1, Math.floor(riemannSiegelTheta(tMin) / Math.PI) - 1);
-  const endK = Math.ceil(riemannSiegelTheta(tMax) / Math.PI) + 1;
+  const gramFloor = Math.max(9.6, tMin);
+  const startK = Math.max(-1, Math.floor(riemannSiegelTheta(gramFloor) / Math.PI) - 1);
+  const endK = Math.max(startK + 1, Math.ceil(riemannSiegelTheta(Math.max(10, tMax)) / Math.PI) + 1);
   const gramPoints: GramPoint[] = [];
   for (let k = startK; k <= endK; k++) {
     gramPoints.push(findGramPoint(k));
   }
 
-  // Map zeros to Gram intervals, compute unfolded spacings & detect anomalies
   const zeros: HuntedZero[] = uniqueRoots.map((r, idx) => {
     let gramIdx = startK;
     for (let g = 0; g < gramPoints.length - 1; g++) {
@@ -607,17 +858,59 @@ export function huntZeros(tMinInput: number, tMaxInput: number): HuntResult {
       const nextGamma = uniqueRoots[idx + 1].gamma;
       const density = Math.log(r.gamma / (2 * Math.PI)) / (2 * Math.PI);
       unfoldedSpacing = (nextGamma - r.gamma) * density;
-      isLehmerPair = unfoldedSpacing < 0.15;
+      isLehmerPair = unfoldedSpacing < lehmerThreshold;
+    }
+
+    const zResidual = Math.abs(hardyZ(r.gamma));
+    const zetaResidual =
+      r.gamma <= 1500 ? cAbs(zetaEulerMaclaurin({ re: 0.5, im: r.gamma })) : zResidual;
+
+    const numericalMethod = r.gamma < 400 ? 'euler-maclaurin' : 'riemann-siegel-c0-c1';
+
+    let verificationStatus: VerificationStatus = 'candidate';
+    if (r.converged && zResidual < 1e-8 && zetaResidual < 1e-6) {
+      const eps = Math.max(1e-7, r.uncertainty * 10);
+      const zLeft = hardyZ(r.gamma - eps);
+      const zRight = hardyZ(r.gamma + eps);
+      verificationStatus = zLeft * zRight < 0 ? 'verified' : 'isolated';
+    } else if (r.converged) {
+      verificationStatus = 'isolated';
+    }
+
+    // Closed-contour phase winding validation where complex Euler-Maclaurin is accurate (t <= 1500)
+    let windingNumber: number | null = null;
+    let rawWinding: number | null = null;
+    let vortexVerified = false;
+    let windingSamplingSufficient = false;
+
+    if (r.gamma <= 1500) {
+      const dPrev = idx > 0 ? r.gamma - uniqueRoots[idx - 1].gamma : 1.0;
+      const dNext = idx < uniqueRoots.length - 1 ? uniqueRoots[idx + 1].gamma - r.gamma : 1.0;
+      const contourRadius = Math.min(0.015, Math.max(2e-4, 0.25 * Math.min(dPrev, dNext)));
+      const winding = validateZeroWinding(0.5, r.gamma, contourRadius, r.gamma > 400 ? 24 : 32);
+      windingNumber = winding.windingNumber;
+      rawWinding = winding.rawWinding;
+      vortexVerified = winding.isVerifiedSimpleZero;
+      windingSamplingSufficient = winding.samplingSufficient;
     }
 
     return {
       index: idx + 1,
+      beta: 0.5,
       gamma: r.gamma,
-      zResidual: Math.abs(hardyZ(r.gamma)),
+      zResidual,
+      zetaResidual,
+      uncertaintyBound: r.uncertainty,
       gramIndex: gramIdx,
       unfoldedSpacing,
       isLehmerPair,
       detectionMethod: r.method,
+      verificationStatus,
+      numericalMethod,
+      windingNumber,
+      rawWinding,
+      vortexVerified,
+      windingSamplingSufficient,
     };
   });
 
@@ -625,8 +918,6 @@ export function huntZeros(tMinInput: number, tMaxInput: number): HuntResult {
   for (let g = 0; g < gramPoints.length - 1; g++) {
     const gStart = gramPoints[g].t;
     const gEnd = gramPoints[g + 1].t;
-    if (gEnd < tMin || gStart > tMax) continue;
-    // Only evaluate Gram law strictly inside [tMin, tMax]
     if (gStart < tMin || gEnd > tMax) continue;
 
     const inInterval = zeros.filter((z) => z.gamma >= gStart && z.gamma < gEnd);
@@ -662,11 +953,17 @@ export function huntZeros(tMinInput: number, tMaxInput: number): HuntResult {
   }
 
   const expectedCountEstimate =
-    (riemannSiegelTheta(tMax) - riemannSiegelTheta(tMin)) / Math.PI;
+    tMax <= 14 ? 0 : Math.max(0, (riemannSiegelTheta(tMax) - riemannSiegelTheta(Math.max(10, tMin))) / Math.PI);
+
+  const endedAt = typeof performance !== 'undefined' ? performance.now() : Date.now();
 
   return {
+    requestedMin,
+    requestedMax,
     tMin,
     tMax,
+    lehmerThreshold,
+    durationMs: Math.max(0, endedAt - startedAt),
     zeros,
     gramPoints,
     anomalies,
