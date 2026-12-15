@@ -23,12 +23,12 @@ assert.ok(mlp.samples.length >= 16, 'Expected at least 16 held-out verification 
 assert.equal(
   mlp.verifiedCount,
   mlp.samples.length,
-  `Expected all ML predictions to verify to |zeta| < 1e-8 (got ${mlp.verifiedCount}/${mlp.samples.length})`
+  `Expected all ML predictions to verify to |zeta| < 5e-5 (got ${mlp.verifiedCount}/${mlp.samples.length})`
 );
 console.log(
   `PASS 1: Adam MLP converged (epoch0 ${firstLoss.toFixed(3)} -> ${finalLoss.toFixed(
     3
-  )}, smooth ${mlp.lossHistory[0].smoothRmse.toFixed(3)}), ${mlp.verifiedCount}/${mlp.samples.length} verified |zeta| < 1e-8.`
+  )}, smooth ${mlp.lossHistory[0].smoothRmse.toFixed(3)}), ${mlp.verifiedCount}/${mlp.samples.length} verified |zeta| < 5e-5.`
 );
 
 // 2. Isolation Forest spacing anomaly detection

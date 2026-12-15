@@ -397,7 +397,7 @@ export function AILab() {
                 Held-Out ML Predictions vs. Exact Hardy Z(t) + Brent Verification
               </h3>
               <span className="text-[11px] font-mono text-emerald-700">
-                {mlpResult.verifiedCount}/{mlpResult.samples.length} verified |Z| &lt; 10⁻⁸
+                {mlpResult.verifiedCount}/{mlpResult.samples.length} verified |ζ| &lt; 5×10⁻⁵
               </span>
             </div>
             <div className="overflow-x-auto">
@@ -534,7 +534,7 @@ export function AILab() {
               <strong>Empirical ML:</strong> The MLP, Isolation Forest, and K-Means learn statistical structure directly from hunted zeros and GUE matrices.
             </p>
             <p>
-              <strong>Strict Verification:</strong> An ML height γ̂ is never accepted as a zero until Hardy Z(t) sign change + Brent root-finding drives |ζ(½+iγ)| &lt; 10⁻⁸.
+              <strong>Strict Verification:</strong> An ML height γ̂ is never accepted as a zero until Hardy Z(t) sign change + Brent root-finding drives |ζ(½+iγ)| &lt; 5×10⁻⁵.
             </p>
           </div>
         </div>

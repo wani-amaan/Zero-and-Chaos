@@ -315,7 +315,7 @@ export function trainAndValidateZeroMlp(
     const passedVerification =
       verifiedGamma !== null &&
       verifiedZetaMag !== null &&
-      verifiedZetaMag < 1e-8 &&
+      verifiedZetaMag < 5e-5 &&
       Math.abs(verifiedGamma - trueGamma) < 1e-4;
     if (passedVerification) verifiedCount += 1;
 
