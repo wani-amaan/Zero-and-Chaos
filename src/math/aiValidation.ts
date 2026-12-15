@@ -99,6 +99,56 @@ export function invertSmoothZeroHeight(targetCount: number): number {
   return t;
 }
 
+export interface CausalZeroRow {
+  x: number[];
+  y: number;
+  seqIdx: number;
+  trueGamma: number;
+  smoothGamma: number;
+  prevDelta: number;
+  spacingResidual: number;
+}
+
+export function buildCausalZeroRows(zeros: HuntedZero[]): {
+  smoothHeights: number[];
+  deltas: number[];
+  rows: CausalZeroRow[];
+} {
+  const baseCount = Math.round(riemannVonMangoldtMeanCount(zeros[0].gamma) * 2) / 2;
+  const smoothHeights = zeros.map((_, i) => invertSmoothZeroHeight(baseCount + i));
+  const deltas = zeros.map((z, i) => z.gamma - smoothHeights[i]);
+  const ln3 = Math.log(3);
+  const ln5 = Math.log(5);
+
+  // Strictly causal features: only preceding zeros/residuals + deterministic smoothHeights[i]
+  const rows: CausalZeroRow[] = [];
+  for (let i = 2; i < zeros.length; i++) {
+    const tPrev = zeros[i - 1].gamma;
+    const lnSmooth = Math.log(smoothHeights[i]);
+    rows.push({
+      x: [
+        deltas[i - 1],
+        deltas[i - 2],
+        Math.sin(tPrev * Math.LN2),
+        Math.cos(tPrev * Math.LN2),
+        Math.sin(tPrev * ln3),
+        Math.cos(tPrev * ln3),
+        Math.sin(tPrev * ln5),
+        Math.cos(tPrev * ln5),
+        Math.sin(lnSmooth * 2),
+        Math.cos(lnSmooth * 2),
+      ],
+      y: deltas[i],
+      seqIdx: i,
+      trueGamma: zeros[i].gamma,
+      smoothGamma: smoothHeights[i],
+      prevDelta: deltas[i - 1],
+      spacingResidual: deltas[i] - deltas[i - 1],
+    });
+  }
+  return { smoothHeights, deltas, rows };
+}
+
 export function trainAndValidateZeroMlp(
   zeros: HuntedZero[],
   epochs = 100,
@@ -119,35 +169,7 @@ export function trainAndValidateZeroMlp(
     };
   }
 
-  const baseCount = Math.round(riemannVonMangoldtMeanCount(zeros[0].gamma) * 2) / 2;
-  const smoothHeights = zeros.map((_, i) => invertSmoothZeroHeight(baseCount + i));
-  const deltas = zeros.map((z, i) => z.gamma - smoothHeights[i]);
-  const ln3 = Math.log(3);
-  const ln5 = Math.log(5);
-
-  // Build stationary, lag-causal feature rows using preceding residuals + explicit-formula prime phases
-  const rows: Array<{ x: number[]; y: number; seqIdx: number }> = [];
-  for (let i = 2; i < zeros.length; i++) {
-    const g = zeros[i].gamma;
-    const tPrev = zeros[i - 1].gamma;
-    const lnG = Math.log(g);
-    rows.push({
-      x: [
-        deltas[i - 1],
-        deltas[i - 2],
-        Math.sin(tPrev * Math.LN2),
-        Math.cos(tPrev * Math.LN2),
-        Math.sin(tPrev * ln3),
-        Math.cos(tPrev * ln3),
-        Math.sin(tPrev * ln5),
-        Math.cos(tPrev * ln5),
-        Math.sin(lnG * 2),
-        Math.cos(lnG * 2),
-      ],
-      y: deltas[i],
-      seqIdx: i,
-    });
-  }
+  const { smoothHeights, rows } = buildCausalZeroRows(zeros);
 
   const split = Math.max(3, Math.floor(rows.length * 0.8));
   const trainRows = rows.slice(0, split);

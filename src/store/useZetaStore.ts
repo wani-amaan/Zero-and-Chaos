@@ -169,6 +169,13 @@ async function runChunkedWorkerHunt(
     gramPoints: allGramPoints,
     anomalies: allAnomalies,
     expectedCountEstimate: expectedSum,
+    reliabilitySummary: {
+      level: tMax > 5e5 ? 'reduced-precision' : 'normal',
+      reasons: ['Chunked worker hunt completed across slices; strip completeness requires Turing/Arb check.'],
+      contourVerifiedCount: allZeros.filter((z) => z.vortexVerified).length,
+      arithmeticBasis: 'ieee754-binary64',
+      externalOracleStatus: tMin >= 10 && tMax <= 50150 ? 'arb-sample-benchmarked' : 'unvalidated-in-browser',
+    },
   };
 }
 

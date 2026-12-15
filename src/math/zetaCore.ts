@@ -26,6 +26,13 @@ export type EvaluationStatus =
   | 'trivial-zero'
   | 'near-non-trivial-zero';
 
+export type ReliabilityLevel =
+  | 'normal'
+  | 'reduced-precision'
+  | 'truncation-warning'
+  | 'contour-resolution-warning'
+  | 'unvalidated';
+
 export interface ZetaEvaluation {
   value: Complex;
   isPole: boolean;
@@ -33,6 +40,8 @@ export interface ZetaEvaluation {
   estimatedPrecisionDigits: number;
   estimatedError: number;
   evaluationStatus: EvaluationStatus;
+  reliability: ReliabilityLevel;
+  reliabilityNote?: string;
 }
 
 export type VerificationStatus = 'verified' | 'isolated' | 'candidate';
@@ -49,6 +58,7 @@ export interface WindingValidationResult {
   maxContourMag: number;
   samplingSufficient: boolean;
   isVerifiedSimpleZero: boolean;
+  reliability: ReliabilityLevel;
 }
 
 export interface HuntedZero {
@@ -88,6 +98,14 @@ export interface HuntOptions {
   lehmerThreshold?: number;
 }
 
+export interface HuntReliabilitySummary {
+  level: ReliabilityLevel;
+  reasons: string[];
+  contourVerifiedCount: number;
+  arithmeticBasis: 'ieee754-binary64';
+  externalOracleStatus: 'arb-sample-benchmarked' | 'unvalidated-in-browser';
+}
+
 export interface HuntResult {
   requestedMin: number;
   requestedMax: number;
@@ -99,6 +117,7 @@ export interface HuntResult {
   gramPoints: GramPoint[];
   anomalies: GramAnomaly[];
   expectedCountEstimate: number;
+  reliabilitySummary?: HuntReliabilitySummary;
 }
 
 // ---------------------------------------------------------------------------
@@ -270,6 +289,8 @@ export function zetaDetailed(s: Complex): ZetaEvaluation {
       estimatedPrecisionDigits: 0,
       estimatedError: Infinity,
       evaluationStatus: 'singularity',
+      reliability: 'truncation-warning',
+      reliabilityNote: 'Pole singularity at s = 1.',
     };
   }
 
@@ -281,6 +302,7 @@ export function zetaDetailed(s: Complex): ZetaEvaluation {
       estimatedPrecisionDigits: 15,
       estimatedError: 0,
       evaluationStatus: 'trivial-zero',
+      reliability: 'normal',
     };
   }
 
@@ -299,6 +321,7 @@ export function zetaDetailed(s: Complex): ZetaEvaluation {
         estimatedPrecisionDigits: 15,
         estimatedError: 0,
         evaluationStatus: 'trivial-zero',
+        reliability: 'normal',
       };
     }
     const logPiTerm = { re: (s.re - 0.5) * Math.log(Math.PI), im: s.im * Math.log(Math.PI) };
@@ -318,6 +341,7 @@ export function zetaDetailed(s: Complex): ZetaEvaluation {
       estimatedPrecisionDigits: estimateDigits(estimatedError, mag),
       estimatedError,
       evaluationStatus: nearTrivial ? 'trivial-zero' : 'verified-region',
+      reliability: estimateDigits(estimatedError, mag) < 10 ? 'reduced-precision' : 'normal',
     };
   }
 
@@ -338,16 +362,22 @@ export function zetaDetailed(s: Complex): ZetaEvaluation {
       estimatedPrecisionDigits: estimateDigits(estimatedError, mag),
       estimatedError,
       evaluationStatus: nearPole ? 'singularity' : 'verified-region',
+      reliability: nearPole ? 'truncation-warning' : borweinDenomMag < 0.05 ? 'reduced-precision' : 'normal',
+      reliabilityNote: borweinDenomMag < 0.05 ? 'Near Borwein denominator zero 1 - 2^(1-s).' : undefined,
     };
   }
 
   if (Math.abs(s.im) > 1500) {
     if (Math.abs(s.re - 0.5) < 1e-12) {
+      const absT = Math.abs(s.im);
       const zVal = hardyZ(s.im);
       const th = riemannSiegelTheta(s.im);
       const value = { re: zVal * Math.cos(th), im: -zVal * Math.sin(th) };
       const mag = Math.abs(zVal);
-      const estimatedError = Math.max(1e-8, mag * 1e-7);
+      const c2Remainder = 0.015 * Math.pow(absT / (2 * Math.PI), -1.25);
+      const phaseRoundoff =
+        4 * Math.sqrt(absT / (2 * Math.PI)) * absT * Math.log(absT) * 2.220446049250313e-16;
+      const estimatedError = Math.max(1e-9, c2Remainder + phaseRoundoff + mag * 1e-8);
       return {
         value,
         isPole: false,
@@ -355,6 +385,8 @@ export function zetaDetailed(s: Complex): ZetaEvaluation {
         estimatedPrecisionDigits: estimateDigits(estimatedError, mag),
         estimatedError,
         evaluationStatus: mag < 0.08 ? 'near-non-trivial-zero' : 'verified-region',
+        reliability: absT > 5e5 ? 'reduced-precision' : 'normal',
+        reliabilityNote: absT > 5e5 ? 'IEEE-754 phase argument-reduction precision degrades at high t.' : undefined,
       };
     }
 
@@ -369,12 +401,15 @@ export function zetaDetailed(s: Complex): ZetaEvaluation {
       estimatedPrecisionDigits: estimateDigits(estimatedError, mag),
       estimatedError,
       evaluationStatus: nearNonTrivial ? 'near-non-trivial-zero' : 'verified-region',
+      reliability: 'truncation-warning',
+      reliabilityNote: 'Off-critical-line |t| > 1500 uses unsmoothed approximate functional equation.',
     };
   }
 
   const { value, lastTermMag } = zetaEulerMaclaurinWithErr(s);
   const mag = cAbs(value);
-  const estimatedError = Math.max(1e-14, lastTermMag * 2 + mag * 5e-14);
+  const emN = Math.max(30, Math.min(2500, Math.ceil(Math.abs(s.im) * 0.75) + 16));
+  const estimatedError = Math.max(5e-14, lastTermMag * 2 + emN * 2e-15 + mag * 1e-13);
   const nearNonTrivial =
     !nearPole && s.re >= 0 && s.re <= 1 && Math.abs(s.im) > 10 && mag < 0.08;
 
@@ -389,6 +424,7 @@ export function zetaDetailed(s: Complex): ZetaEvaluation {
       : nearNonTrivial
       ? 'near-non-trivial-zero'
       : 'verified-region',
+    reliability: nearPole ? 'truncation-warning' : estimateDigits(estimatedError, mag) < 10 ? 'reduced-precision' : 'normal',
   };
 }
 
@@ -643,6 +679,7 @@ export function validateZeroWinding(
     const rawWinding = sumDelta / (2 * Math.PI);
     const windingNumber = Math.round(rawWinding);
     const samplingSufficient =
+      steps >= 4 &&
       Number.isFinite(rawWinding) &&
       maxJump < 0.7 * Math.PI &&
       Math.abs(rawWinding - windingNumber) < 0.15;
@@ -669,6 +706,7 @@ export function validateZeroWinding(
     radius,
     ...res,
     isVerifiedSimpleZero: res.samplingSufficient && res.windingNumber === 1,
+    reliability: res.samplingSufficient ? 'normal' : 'contour-resolution-warning',
   };
 }
 
@@ -787,10 +825,32 @@ export function brentRoot(
   return brentRootDetailed(fn, aIn, bIn, tol, maxIter).root;
 }
 
+function lambertW0Pos(y: number): number {
+  let w = y > Math.E ? Math.log(y) - Math.log(Math.log(y)) : 0.6 * Math.min(1, y);
+  if (w < 1e-6) w = y;
+  for (let i = 0; i < 8; i++) {
+    const ew = Math.exp(w);
+    const f = w * ew - y;
+    const denom = ew * (w + 1) - ((w + 2) * f) / (2 * w + 2);
+    w -= f / denom;
+  }
+  return w;
+}
+
 export function findGramPoint(k: number): GramPoint {
   const target = k * Math.PI;
-  let t = Math.max(9.66, 2 * Math.PI * Math.max(1.5, k + 1.5));
-  for (let i = 0; i < 45; i++) {
+  let t: number;
+  if (k < 0) {
+    t = 9.667;
+  } else if (k === 0) {
+    t = 17.846;
+  } else {
+    const u = k + 0.125;
+    const w = lambertW0Pos(u / Math.E);
+    t = Math.max(9.66, (2 * Math.PI * u) / Math.max(1e-6, w));
+  }
+
+  for (let i = 0; i < 30; i++) {
     const th = riemannSiegelTheta(t);
     const err = th - target;
     if (Math.abs(err) < 1e-13) {
@@ -798,7 +858,8 @@ export function findGramPoint(k: number): GramPoint {
     }
     const deriv = Math.max(0.15, 0.5 * Math.log(Math.max(2 * Math.PI * 1.1, t) / (2 * Math.PI)));
     const step = err / deriv;
-    t = Math.max(7.0, t - Math.max(-20, Math.min(20, step)));
+    const maxStep = Math.max(20, 0.25 * t);
+    t = Math.max(7.0, t - Math.max(-maxStep, Math.min(maxStep, step)));
   }
   return { k, t, thetaError: riemannSiegelTheta(t) - target };
 }
@@ -1017,6 +1078,38 @@ export function huntZeros(
   const expectedCountEstimate =
     tMax <= 14 ? 0 : Math.max(0, (riemannSiegelTheta(tMax) - riemannSiegelTheta(Math.max(10, tMin))) / Math.PI);
 
+  const contourAttempted = zeros.filter((z) => z.windingNumber !== null);
+  const contourInsufficient = contourAttempted.some((z) => !z.windingSamplingSufficient);
+  const contourVerifiedCount = zeros.filter((z) => z.vortexVerified).length;
+  const maxResidual = zeros.reduce((m, z) => Math.max(m, z.zResidual), 0);
+  const countDelta = Math.abs(zeros.length - expectedCountEstimate);
+  const reasons: string[] = [];
+  let level: ReliabilityLevel = 'normal';
+
+  if (tMax > 5e5) {
+    level = 'reduced-precision';
+    reasons.push('High-t IEEE-754 phase argument-reduction precision loss above 5e5.');
+  }
+  if (maxResidual > 1e-4) {
+    level = 'reduced-precision';
+    reasons.push(`Elevated |Z| residual (${maxResidual.toExponential(1)}) on bracket refinement.`);
+  }
+  if (contourInsufficient) {
+    level = 'contour-resolution-warning';
+    reasons.push('Contour phase jump exceeded threshold on one or more local zero disks.');
+  }
+  if (tMax - tMin >= 20 && countDelta > Math.max(4, 2.5 * Math.log(Math.max(20, tMax)))) {
+    level = 'truncation-warning';
+    reasons.push('Zero count deviates from smooth Riemann-von Mangoldt main term; Turing check advised.');
+  }
+  if (reasons.length === 0) {
+    reasons.push(
+      tMax <= 100000
+        ? 'IEEE-754 binary64 residuals nominal; strip completeness requires Turing/Arb oracle.'
+        : 'Outside benchmarked height window.'
+    );
+  }
+
   const endedAt = typeof performance !== 'undefined' ? performance.now() : Date.now();
 
   return {
@@ -1030,5 +1123,12 @@ export function huntZeros(
     gramPoints,
     anomalies,
     expectedCountEstimate,
+    reliabilitySummary: {
+      level,
+      reasons,
+      contourVerifiedCount,
+      arithmeticBasis: 'ieee754-binary64',
+      externalOracleStatus: tMin >= 10 && tMax <= 50150 ? 'arb-sample-benchmarked' : 'unvalidated-in-browser',
+    },
   };
 }

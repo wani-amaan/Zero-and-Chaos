@@ -151,6 +151,23 @@ export function AnomalyInspector() {
             {statusMessage}
           </div>
         )}
+        {huntResult?.reliabilitySummary && (
+          <div
+            title={huntResult.reliabilitySummary.reasons.join(' ')}
+            className={`text-[11px] rounded-md px-2 py-1 border flex items-center justify-between gap-2 ${
+              huntResult.reliabilitySummary.level === 'normal'
+                ? 'bg-emerald-50/70 border-emerald-200 text-emerald-900'
+                : 'bg-amber-50 border-amber-300 text-amber-900'
+            }`}
+          >
+            <span className="font-mono font-semibold uppercase tracking-tight">
+              {huntResult.reliabilitySummary.level}
+            </span>
+            <span className="text-[10px] font-mono opacity-80 truncate">
+              {huntResult.reliabilitySummary.arithmeticBasis}
+            </span>
+          </div>
+        )}
       </div>
 
       {selectedZero && (

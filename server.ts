@@ -6,6 +6,31 @@ import { hardyZ, huntZeros, riemannSiegelTheta } from './src/math/zetaCore';
 
 const MAX_HUNT_SPAN = 10000;
 const MAX_HUNT_HEIGHT = 100000;
+const RATE_LIMIT_WINDOW_MS = 60_000;
+const RATE_LIMIT_MAX_REQUESTS = 30;
+const computeRateBuckets = new Map<string, number[]>();
+
+function checkComputeRateLimit(req: express.Request, res: express.Response, next: express.NextFunction) {
+  const ip = req.ip || req.socket.remoteAddress || 'unknown';
+  const now = Date.now();
+  const prev = (computeRateBuckets.get(ip) ?? []).filter((ts) => now - ts < RATE_LIMIT_WINDOW_MS);
+  if (prev.length >= RATE_LIMIT_MAX_REQUESTS) {
+    const retryAfterSec = Math.max(1, Math.ceil((RATE_LIMIT_WINDOW_MS - (now - prev[0])) / 1000));
+    res.setHeader('Retry-After', String(retryAfterSec));
+    res.status(429).json({
+      error: `Compute rate limit exceeded (${RATE_LIMIT_MAX_REQUESTS} req/min). Retry in ${retryAfterSec}s.`,
+    });
+    return;
+  }
+  prev.push(now);
+  computeRateBuckets.set(ip, prev);
+  if (computeRateBuckets.size > 2000) {
+    for (const [k, list] of computeRateBuckets.entries()) {
+      if (list.every((ts) => now - ts >= RATE_LIMIT_WINDOW_MS)) computeRateBuckets.delete(k);
+    }
+  }
+  next();
+}
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const distDir = fs.existsSync(path.resolve(__dirname, 'dist'))
@@ -22,10 +47,11 @@ async function startServer() {
       maxSpan: MAX_HUNT_SPAN,
       maxHeight: MAX_HUNT_HEIGHT,
       runtime: 'node',
+      rateLimitPerMinute: RATE_LIMIT_MAX_REQUESTS,
     });
   });
 
-  app.post('/api/hunt', (req, res) => {
+  app.post('/api/hunt', checkComputeRateLimit, (req, res) => {
     const body = (req.body ?? {}) as Record<string, unknown>;
     const tMin = Number(body.tMin);
     const tMax = Number(body.tMax);
@@ -57,7 +83,7 @@ async function startServer() {
     res.json(result);
   });
 
-  app.post('/api/hardy-curve', (req, res) => {
+  app.post('/api/hardy-curve', checkComputeRateLimit, (req, res) => {
     const body = (req.body ?? {}) as Record<string, unknown>;
     const tMin = Number(body.tMin);
     const tMax = Number(body.tMax);

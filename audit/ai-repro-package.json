@@ -1,0 +1,157 @@
+{
+  "seed": 2025,
+  "epochs": 100,
+  "architecture": "10 -> 16 (tanh) -> 8 (tanh) -> 1 (linear)",
+  "ridgeLambda": 0.01,
+  "leakageAudit": "All 10 features use only zeros[i-1], deltas[i-1], deltas[i-2], and deterministic smoothHeights[i]. Zero dependency on zeros[i].gamma.",
+  "windows": [
+    {
+      "window": [
+        1000,
+        2200
+      ],
+      "totalZeros": 1053,
+      "trainCount": 840,
+      "testCount": 211,
+      "rmse": {
+        "globalSmooth": 0.2990844309809404,
+        "stepAheadPersistence": 0.41534866739070003,
+        "ar2": 0.29188982213516573,
+        "ridge10d": 0.1497536162176322,
+        "mlp10d": 0.08563930042373795
+      },
+      "mlpEngineVerifiedSamples": "24/24",
+      "bootstrap95CI_MseDiff": {
+        "persistenceMinusMlp": {
+          "meanDiffMse": 0.16518042572616332,
+          "ci95Low": 0.13892398101023268,
+          "ci95High": 0.19290585925973458,
+          "pApproxOneSidedBBetter": 0
+        },
+        "ar2MinusMlp": {
+          "meanDiffMse": 0.07786557848903139,
+          "ci95Low": 0.06752932973879965,
+          "ci95High": 0.08801804923971299,
+          "pApproxOneSidedBBetter": 0
+        },
+        "ridgeMinusMlp": {
+          "meanDiffMse": 0.015092055793190635,
+          "ci95Low": 0.011805913833162799,
+          "ci95High": 0.018394791423120276,
+          "pApproxOneSidedBBetter": 0
+        }
+      }
+    },
+    {
+      "window": [
+        5000,
+        6000
+      ],
+      "totalZeros": 1078,
+      "trainCount": 860,
+      "testCount": 216,
+      "rmse": {
+        "globalSmooth": 0.26949907378424304,
+        "stepAheadPersistence": 0.35892141778268777,
+        "ar2": 0.264469327507583,
+        "ridge10d": 0.1461390467933596,
+        "mlp10d": 0.09411526996172229
+      },
+      "mlpEngineVerifiedSamples": "24/24",
+      "bootstrap95CI_MseDiff": {
+        "persistenceMinusMlp": {
+          "meanDiffMse": 0.11996690010316682,
+          "ci95Low": 0.09681908335241901,
+          "ci95High": 0.14679243441831855,
+          "pApproxOneSidedBBetter": 0
+        },
+        "ar2MinusMlp": {
+          "meanDiffMse": 0.06108634115234533,
+          "ci95Low": 0.05126043325018693,
+          "ci95High": 0.07186833138276423,
+          "pApproxOneSidedBBetter": 0
+        },
+        "ridgeMinusMlp": {
+          "meanDiffMse": 0.01249893695770387,
+          "ci95Low": 0.009191713528587251,
+          "ci95High": 0.015949203500991035,
+          "pApproxOneSidedBBetter": 0
+        }
+      }
+    },
+    {
+      "window": [
+        15000,
+        15800
+      ],
+      "totalZeros": 993,
+      "trainCount": 792,
+      "testCount": 199,
+      "rmse": {
+        "globalSmooth": 0.46541648929712487,
+        "stepAheadPersistence": 0.3131328537671257,
+        "ar2": 0.23628884175214795,
+        "ridge10d": 0.13964316221613235,
+        "mlp10d": 0.11713437450247134
+      },
+      "mlpEngineVerifiedSamples": "24/24",
+      "bootstrap95CI_MseDiff": {
+        "persistenceMinusMlp": {
+          "meanDiffMse": 0.08433172241825898,
+          "ci95Low": 0.06808593918586946,
+          "ci95High": 0.1010022725896524,
+          "pApproxOneSidedBBetter": 0
+        },
+        "ar2MinusMlp": {
+          "meanDiffMse": 0.04211195504648642,
+          "ci95Low": 0.0347343542865273,
+          "ci95High": 0.04900562032644913,
+          "pApproxOneSidedBBetter": 0
+        },
+        "ridgeMinusMlp": {
+          "meanDiffMse": 0.005779751063635857,
+          "ci95Low": 0.003806925434447782,
+          "ci95High": 0.007767119388132621,
+          "pApproxOneSidedBBetter": 0
+        }
+      }
+    },
+    {
+      "window": [
+        50000,
+        50400
+      ],
+      "totalZeros": 572,
+      "trainCount": 456,
+      "testCount": 114,
+      "rmse": {
+        "globalSmooth": 0.21882031027059018,
+        "stepAheadPersistence": 0.2778790541643536,
+        "ar2": 0.21249122525041322,
+        "ridge10d": 0.13651869521130605,
+        "mlp10d": 0.11945214136730911
+      },
+      "mlpEngineVerifiedSamples": "24/24",
+      "bootstrap95CI_MseDiff": {
+        "persistenceMinusMlp": {
+          "meanDiffMse": 0.0629479546660402,
+          "ci95Low": 0.04821199616542144,
+          "ci95High": 0.0809857151156078,
+          "pApproxOneSidedBBetter": 0
+        },
+        "ar2MinusMlp": {
+          "meanDiffMse": 0.030883706731186254,
+          "ci95Low": 0.02302441255598538,
+          "ci95High": 0.040009854901505416,
+          "pApproxOneSidedBBetter": 0
+        },
+        "ridgeMinusMlp": {
+          "meanDiffMse": 0.00436854006496187,
+          "ci95Low": 0.0012183815848060978,
+          "ci95High": 0.007656543819953741,
+          "pApproxOneSidedBBetter": 0.001
+        }
+      }
+    }
+  ]
+}

@@ -90,6 +90,29 @@ An interactive full-stack mathematical observatory exploring the **Riemann Zeta 
 
 ---
 
+## Mathematical Scope, Precision & Validation
+
+Zero & Chaos separates **proven theorems**, **open conjectures**, **counterfactual simulations**, and **finite-precision numerical diagnostics** across both its interface and verification suite.
+
+### 1. Epistemic Classification
+* **Theorem:** Analytic continuation of $\zeta(s)$, functional equation symmetry $\xi(s) = \xi(1-s)$, reality of Hardy $Z(t) = e^{i\vartheta(t)}\zeta(\tfrac{1}{2}+it)$ on $\operatorname{Re}(s)=\tfrac{1}{2}$, and the Riemann–von Mangoldt zero-counting law:
+  $$N(T) = \frac{T}{2\pi}\log\frac{T}{2\pi} - \frac{T}{2\pi} + \frac{7}{8} + S(T) + O(1/T)$$
+  Here $N(T)$ counts non-trivial zeros in $0 < \operatorname{Im}(\rho) < T$ (weighting boundary zeros on $\operatorname{Im}(\rho)=T$ by $\tfrac{1}{2}$ under symmetric convention), $S(T) = \tfrac{1}{\pi}\arg\zeta(\tfrac{1}{2}+iT)$ is defined by continuous variation from $\sigma=+\infty$ along $\operatorname{Im}(s)=T$ avoiding zeros, and $O(1/T)$ captures the smooth Stirling remainder distinct from oscillatory $S(T)$.
+* **Conjecture:** The Riemann Hypothesis ($\operatorname{Re}(\rho)=\tfrac{1}{2}$ for all non-trivial zeros), Hilbert–Pólya spectral correspondence, and Montgomery–Odlyzko GUE universality (motivated by Montgomery’s conditional pair-correlation theorem for test functions with restricted Fourier support).
+* **Counterfactual Exploration:** The *Break-RH Lab* injects synthetic off-line zero quartets $\{\rho, 1-\rho, \bar{\rho}, 1-\bar{\rho}\}$ into the Explicit Formula for $\psi(x) = \sum_{p^k \le x}\log p$, where each quartet adds a normalized oscillatory term $-\sum x^\rho/\rho$ (amplitude scaling as $x^\beta/|\rho|$ for $\beta > \tfrac{1}{2}$) to illustrate prime-error growth rather than asserting any actual RH counterexample.
+
+### 2. Numerical Engine, Reliability Diagnostics & External Arb Validation
+* **Precision & Runtime Flags:** Browser/Node computations run in IEEE-754 binary64 arithmetic (`estimatedError` bounded across Borwein, Euler–Maclaurin, Reflection, and Riemann–Siegel $C_0+C_1$) and emit explicit runtime reliability flags (`normal`, `reduced-precision`, `truncation-warning`, `contour-resolution-warning`).
+* **Independent Ball-Arithmetic Audits (`audit/`):**
+  * `audit/arb-benchmark.csv` benchmarks JS evaluations against **120-digit `python-flint` (`Arb`) enclosures** across $\zeta(2)$, reflection, Euler–Maclaurin, off-line strip points, and critical-line Riemann–Siegel up to $t = 10^7$ (`15/15` heuristic error bounds verified).
+  * `audit/zeros-214-report.csv` & `audit/zeros-214-completeness.json` certify all **214/214 zeros** in $[50{,}000, 50{,}150]$ individually in 40-digit `Arb` ($\max|\gamma_{\text{JS}}-\gamma_{\text{Arb}}| = 6.53\times 10^{-8}$, $N(50150)-N(50000)=214.000000$) alongside an **`Arb` Turing’s-method certificate** (`src/math/turingVerify.ts`, Trudgian 2011 $S(t)$ bound) accounting for `218/218` critical-strip zeros over $[49998.7221, 50151.1961]$.
+
+### 3. Random Matrix Theory & Causal ML Benchmarks
+* **Seeded GUE Convergence (`audit/gue-convergence.json`):** Sweeps matrix sizes $N \in \{24, 48, 72, 96\}$ and ensemble counts $M \in \{10, 25, 45\}$ (trimming 8% edge tails, noting $r_n$ is locally insensitive to smooth density variation and Wigner-surmise formulas are finite-parameter approximations), reporting Kolmogorov–Smirnov $D_{\text{KS}}$, $R_2(u)$ MSE, and cluster bootstrap 95% CIs alongside finite-$t$ Riemann zero windows and Poisson controls.
+* **Causal ML Baseline Package (`audit/ai-repro-package.json`, `audit/ai-test-samples.csv`):** Strictly causal features (no target zero coordinates) benchmarked across 4 disjoint height windows against Global Smooth, Step-Ahead Persistence, $\text{AR}(2)$, and Ridge-10D with moving-block bootstrap CIs—making no claim of discovering new mathematical theorems.
+
+---
+
 ## Local Development
 
     npm install
@@ -109,12 +132,17 @@ Run TypeScript validation, production build, and all 4 automated mathematical te
     npx tsx scripts/verify-checkpoint3.ts
     npx tsx scripts/verify-checkpoint4.ts
     npx tsx scripts/verify-checkpoint5.ts
+    npm run audit:scientific
+
+`npm run audit:scientific` regenerates the complete machine-readable evidence suite in `audit/` (`arb-benchmark.csv`, `zeros-214-report.csv`, `zeros-214-completeness.json`, `ai-repro-package.json`, `ai-test-samples.csv`, `gue-convergence.json`, `gue-convergence.csv`, and `audit-report.json`) via TypeScript + `python-flint` (`Arb`).
 
 ---
 
 ## Docker & Render Deployment
 
     docker compose up --build
+
+Server compute endpoints (`/api/hunt`, `/api/hardy-curve`) enforce finite bounds (`span <= 10,000`, `t <= 100,000`, `samples <= 4,000`), `1 MB` payload limits, and a per-IP rate limit (`30 req/min`, returning HTTP `429` with `Retry-After`).
 
 - `GET /api/health` — Server readiness check
 - `POST /api/hunt` — Compute zeros, Gram points, and Lehmer candidates for `[tMin, tMax]` (span up to `10,000`, `t ≤ 100,000`)

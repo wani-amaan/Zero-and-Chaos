@@ -1,0 +1,36 @@
+{
+  "window": [
+    50000,
+    50150
+  ],
+  "countingConvention": "closed interval [50000, 50150] on Re(s) = 1/2; endpoints verified non-zero via Arb",
+  "arbDps": 40,
+  "windowZerosFound": 214,
+  "windowZerosArbBracketCertified": 214,
+  "maxGammaErrorAbs": 6.53083875639759e-08,
+  "maxArbZetaMagAtJsZero": 6.807757182175823e-08,
+  "endpoints": {
+    "T1": 50000,
+    "arbAbsZ_T1_lower": 2.9700433373023203,
+    "S_T1": 0.17329406390615618,
+    "T2": 50150,
+    "arbAbsZ_T2_lower": 0.323364296111693,
+    "S_T2": -0.2895766228436215,
+    "deltaThetaOverPi": 214.46287068674977,
+    "exactStripCountN50150MinusN50000": 214.0
+  },
+  "turingArbCertification": {
+    "gramStartIndex": 63516,
+    "gramStartT": 49998.72214713245,
+    "gramEndIndex": 63734,
+    "gramEndT": 50151.19610643229,
+    "expectedStripZerosBetweenGoodGrams": 218,
+    "arbCertifiedCriticalLineZerosInSpan": 218,
+    "leftUpperMargin": 17.267265621020954,
+    "leftLowerMargin": 16.577667647275508,
+    "rightUpperMargin": 16.504208161765302,
+    "rightLowerMargin": 16.70273304947872,
+    "certifiedCompleteInCriticalStripSpan": true,
+    "trudgianReference": "Trudgian (2011), |int_{t1}^{t2} S(t) dt| <= 2.067 + 0.059 ln(t2), t1 >= 168*pi"
+  }
+}

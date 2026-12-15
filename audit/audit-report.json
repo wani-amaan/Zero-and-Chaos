@@ -1,0 +1,341 @@
+{
+  "generatedAt": "2026-12-15T16:37:45.152Z",
+  "project": "Zero & Chaos (ZETA-LAB)",
+  "arithmeticEngine": "IEEE-754 binary64 (TypeScript / V8)",
+  "results": [
+    {
+      "claimId": "P0_ZETA_EVALUATION_ACCURACY",
+      "algorithm": "Borwein / Euler-Maclaurin / Reflection / Riemann-Siegel C0+C1",
+      "precision": "IEEE-754 binary64 (~15.95 decimal digits)",
+      "parameters": {
+        "rowsTested": 15,
+        "tRange": [
+          0,
+          10000000
+        ],
+        "offLineTest": "0.75 + 2000i"
+      },
+      "referenceImplementation": "python-flint Arb (dps=120)",
+      "measuredErrors": {
+        "criticalLineMaxAbsError": 2.278e-7,
+        "zeta2AbsError": 1.635e-16,
+        "offLine2000iAbsError": 0.07057,
+        "heuristicBoundHoldRate": "15/15"
+      },
+      "epistemicStatus": "certified-arb-benchmarked",
+      "falsificationCondition": "Any evaluation exceeding Arb ball enclosure discrepancy tolerance or heuristic estimatedError < true error."
+    },
+    {
+      "claimId": "P0_214_ZEROS_50000_50150",
+      "algorithm": "Hardy Z(t) + Brent bracket refinement + Trudgian (2011) Turing method",
+      "precision": "IEEE-754 binary64 verified against 40-digit Arb ball enclosures",
+      "parameters": {
+        "window": [
+          50000,
+          50150
+        ],
+        "countingConvention": "closed interval [50000, 50150] on Re(s) = 1/2; endpoints verified non-zero via Arb",
+        "gramSpan": [
+          49998.72214713245,
+          50151.19610643229
+        ]
+      },
+      "referenceImplementation": "python-flint Arb 40-dps sign-change brackets + Trudgian (2011) S(t) integral bound",
+      "measuredErrors": {
+        "zerosCertified": "214/214",
+        "maxGammaAbsError": 6.53083875639759e-8,
+        "maxArbZetaMagAtJsZero": 6.807757182175823e-8,
+        "exactStripCountDiff": 214,
+        "turingSpanCount": "218/218",
+        "turingBufferMarginsLowerBounds": [
+          17.267265621020954,
+          16.577667647275508,
+          16.504208161765302,
+          16.70273304947872
+        ]
+      },
+      "epistemicStatus": "certified-arb-turing-complete",
+      "falsificationCondition": "Any zero failing Arb sign-change bracket or Turing buffer margin <= 0."
+    },
+    {
+      "claimId": "P1_AI_CAUSAL_BASELINE_BENCHMARK",
+      "algorithm": "10->16->8->1 Adam MLP vs Global Smooth, Persistence, AR(2), Ridge-10D",
+      "precision": "IEEE-754 binary64, 1000-rep moving-block bootstrap",
+      "parameters": {
+        "seed": 2025,
+        "epochs": 100,
+        "ridgeLambda": 0.01,
+        "windowsCount": 4
+      },
+      "referenceImplementation": "Linear Ridge Regression + AR(2) + Deterministic Smooth Inversion",
+      "measuredErrors": {
+        "windows": [
+          {
+            "window": [
+              1000,
+              2200
+            ],
+            "rmse": {
+              "globalSmooth": 0.2990844309809404,
+              "stepAheadPersistence": 0.41534866739070003,
+              "ar2": 0.29188982213516573,
+              "ridge10d": 0.1497536162176322,
+              "mlp10d": 0.08563930042373795
+            },
+            "ridgeMinusMlpBootstrap": {
+              "meanDiffMse": 0.015092055793190635,
+              "ci95Low": 0.011805913833162799,
+              "ci95High": 0.018394791423120276,
+              "pApproxOneSidedBBetter": 0
+            }
+          },
+          {
+            "window": [
+              5000,
+              6000
+            ],
+            "rmse": {
+              "globalSmooth": 0.26949907378424304,
+              "stepAheadPersistence": 0.35892141778268777,
+              "ar2": 0.264469327507583,
+              "ridge10d": 0.1461390467933596,
+              "mlp10d": 0.09411526996172229
+            },
+            "ridgeMinusMlpBootstrap": {
+              "meanDiffMse": 0.01249893695770387,
+              "ci95Low": 0.009191713528587251,
+              "ci95High": 0.015949203500991035,
+              "pApproxOneSidedBBetter": 0
+            }
+          },
+          {
+            "window": [
+              15000,
+              15800
+            ],
+            "rmse": {
+              "globalSmooth": 0.46541648929712487,
+              "stepAheadPersistence": 0.3131328537671257,
+              "ar2": 0.23628884175214795,
+              "ridge10d": 0.13964316221613235,
+              "mlp10d": 0.11713437450247134
+            },
+            "ridgeMinusMlpBootstrap": {
+              "meanDiffMse": 0.005779751063635857,
+              "ci95Low": 0.003806925434447782,
+              "ci95High": 0.007767119388132621,
+              "pApproxOneSidedBBetter": 0
+            }
+          },
+          {
+            "window": [
+              50000,
+              50400
+            ],
+            "rmse": {
+              "globalSmooth": 0.21882031027059018,
+              "stepAheadPersistence": 0.2778790541643536,
+              "ar2": 0.21249122525041322,
+              "ridge10d": 0.13651869521130605,
+              "mlp10d": 0.11945214136730911
+            },
+            "ridgeMinusMlpBootstrap": {
+              "meanDiffMse": 0.00436854006496187,
+              "ci95Low": 0.0012183815848060978,
+              "ci95High": 0.007656543819953741,
+              "pApproxOneSidedBBetter": 0.001
+            }
+          }
+        ]
+      },
+      "epistemicStatus": "statistical-benchmark-no-theorem-claimed",
+      "falsificationCondition": "Any target leakage in feature extraction or MLP failing to outperform Ridge/AR(2) on out-of-sample bootstrap CIs."
+    },
+    {
+      "claimId": "P1_GUE_CONVERGENCE_AND_FINITE_T",
+      "algorithm": "Complex Hermitian Jacobi eigensolver + Semicircle / Riemann-von Mangoldt unfolding",
+      "precision": "IEEE-754 binary64, 600-rep cluster bootstrap",
+      "parameters": {
+        "configsTested": 9,
+        "referenceValues": {
+          "wignerSurmiseGueMeanR": 0.60266,
+          "largeNGueMeanR": 0.5996,
+          "goeMeanR": 0.5307,
+          "poissonMeanR": 0.38629,
+          "wignerSurmiseGueVarS": 0.1781,
+          "poissonVarS": 1
+        }
+      },
+      "referenceImplementation": "Wigner-surmise GUE CDF, Montgomery R2(u), Poisson control",
+      "measuredErrors": {
+        "largestGue": {
+          "source": "GUE_N96_M15",
+          "seed": 404,
+          "matrixSize": 96,
+          "ensembleCount": 15,
+          "trimPerSide": 7,
+          "retainedEigenvaluesTotal": 1230,
+          "spacingCount": 1215,
+          "meanS": 0.9999999999999987,
+          "varS": 0.1825237134616195,
+          "varS_CI95": [
+            0.16761378965588067,
+            0.20006190930714413
+          ],
+          "meanR": 0.5978522191159935,
+          "meanR_CI95": [
+            0.58253691939731,
+            0.6122981010943809
+          ],
+          "l2VsGue": 0.033610151484042686,
+          "l2Gue_CI95": [
+            0.030967128026293922,
+            0.07514777962316187
+          ],
+          "l2VsPoisson": 0.3397577169252282,
+          "ksVsGue": 0.011605106810460453,
+          "ksPValueGue": 0.9965379884755985,
+          "ksVsPoisson": 0.28803515067094065,
+          "r2RmseVsMontgomery": 0.06358682442318425,
+          "computeMs": 521.0006000000001
+        },
+        "riemannLow": {
+          "source": "Riemann_[1000,2200]",
+          "seed": null,
+          "matrixSize": null,
+          "ensembleCount": 42,
+          "trimPerSide": 0,
+          "retainedEigenvaluesTotal": 1053,
+          "spacingCount": 1052,
+          "meanS": 1,
+          "varS": 0.1501021010483056,
+          "varS_CI95": [
+            0.1442570086246718,
+            0.155591859566939
+          ],
+          "meanR": 0.6199358244974608,
+          "meanR_CI95": [
+            0.6116878184294894,
+            0.6307961261883871
+          ],
+          "l2VsGue": 0.06536336114326295,
+          "l2Gue_CI95": [
+            0.05748800013080155,
+            0.09790978051968567
+          ],
+          "l2VsPoisson": 0.37719788574463736,
+          "ksVsGue": 0.0426704179082362,
+          "ksPValueGue": 0.04213173095776659,
+          "ksVsPoisson": 0.3182734582142722,
+          "r2RmseVsMontgomery": 0.08757123991796015,
+          "computeMs": null
+        },
+        "riemannHigh": {
+          "source": "Riemann_[50000,50400]",
+          "seed": null,
+          "matrixSize": null,
+          "ensembleCount": 22,
+          "trimPerSide": 0,
+          "retainedEigenvaluesTotal": 572,
+          "spacingCount": 571,
+          "meanS": 1.000000000000001,
+          "varS": 0.1639871514331009,
+          "varS_CI95": [
+            0.15070679365358383,
+            0.18349570341911198
+          ],
+          "meanR": 0.608295316765935,
+          "meanR_CI95": [
+            0.5845680401199037,
+            0.630129167018097
+          ],
+          "l2VsGue": 0.06798688067465126,
+          "l2Gue_CI95": [
+            0.058153636308701045,
+            0.13239933385342387
+          ],
+          "l2VsPoisson": 0.36018163244444507,
+          "ksVsGue": 0.029290585122114007,
+          "ksPValueGue": 0.7052908920826346,
+          "ksVsPoisson": 0.30958299877280265,
+          "r2RmseVsMontgomery": 0.09838851493738995,
+          "computeMs": null
+        },
+        "poissonControl": {
+          "source": "Poisson_Control_1000",
+          "seed": null,
+          "matrixSize": null,
+          "ensembleCount": 40,
+          "trimPerSide": 0,
+          "retainedEigenvaluesTotal": 1001,
+          "spacingCount": 1000,
+          "meanS": 1.0301045738396253,
+          "varS": 1.0221337096662901,
+          "varS_CI95": [
+            0.8842582595076851,
+            1.1573925864255012
+          ],
+          "meanR": 0.3905978439247616,
+          "meanR_CI95": [
+            0.3657326145427274,
+            0.40693698022884955
+          ],
+          "l2VsGue": 0.33755519699568215,
+          "l2Gue_CI95": [
+            0.31379419220558524,
+            0.36677013180391477
+          ],
+          "l2VsPoisson": 0.04056514039078404,
+          "ksVsGue": 0.2766364123461793,
+          "ksPValueGue": 2.0407643909761568e-67,
+          "ksVsPoisson": 0.028175135342404234,
+          "r2RmseVsMontgomery": 0.3393099003163663,
+          "computeMs": null
+        }
+      },
+      "epistemicStatus": "statistical-empirical-observation",
+      "falsificationCondition": "Unfolded GUE matrices failing KS/L2 separation from Poisson control or CI failing to narrow with ensemble growth."
+    },
+    {
+      "claimId": "P2_RUNTIME_RELIABILITY_AND_LIMITS",
+      "algorithm": "Regime reliability classifier + per-IP sliding-window API rate limiter",
+      "precision": "Runtime heuristic diagnostics + Express 30 req/min / span<=10k / t<=100k",
+      "parameters": {
+        "probedStates": {
+          "nominal50k": "normal",
+          "offLine2000i": "truncation-warning",
+          "highT1e6": "reduced-precision",
+          "underSampledContour": "contour-resolution-warning",
+          "hunt50kSummary": "normal"
+        },
+        "apiLimits": {
+          "maxSpan": 10000,
+          "maxHeight": 100000,
+          "rateLimitPerMinute": 30
+        }
+      },
+      "referenceImplementation": "Explicit boundary & phase-jump guards",
+      "measuredErrors": {
+        "turingJsMarginConsistency": true
+      },
+      "epistemicStatus": "runtime-diagnostic-verified",
+      "falsificationCondition": "Engine returning degraded-precision or under-sampled contour results labeled as normal."
+    }
+  ],
+  "claimToTestMap": {
+    "testedInAutomatedCi": [
+      "Zero-hardcoding invariants & UI store connectivity (scripts/verify-audit.ts)",
+      "Prime Explicit Formula & Break-RH counterfactual checks (scripts/verify-checkpoint3.ts)",
+      "GUE Jacobi Hermitian solver & RMT unfolding invariants (scripts/verify-checkpoint4.ts)",
+      "MLP causal convergence & [50000,50150] residual guards (scripts/verify-checkpoint5.ts)",
+      "Arb 120-dps zeta evaluation error table (ml-research/arb_benchmark.py)",
+      "Arb 40-dps 214-zero brackets & Turing strip completeness in [49998.7,50151.2] (ml-research/verify_214_zeros_arb.py)",
+      "Multi-window MLP vs Ridge/AR(2) bootstrap benchmarks (scripts/run-ai-repro.ts)",
+      "Seeded GUE convergence & finite-height Riemann KS/R2 checks (scripts/run-gue-convergence.ts)"
+    ],
+    "stillOutsideEngineScope": [
+      "Arbitrary-height formal Riemann Hypothesis proof beyond finite verified strip blocks",
+      "Live browser-side Arb interval arithmetic (browser uses IEEE-754 binary64 with reliability flags)"
+    ]
+  }
+}

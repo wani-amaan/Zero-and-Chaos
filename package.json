@@ -10,7 +10,8 @@
     "build:server": "esbuild server.ts --bundle --platform=node --format=esm --packages=external --outfile=dist-server/server.mjs",
     "start": "node dist-server/server.mjs",
     "preview": "vite preview",
-    "verify:c1": "tsx scripts/verify-checkpoint1.ts"
+    "verify:c1": "tsx scripts/verify-checkpoint1.ts",
+    "audit:scientific": "tsx scripts/verify-audit.ts && tsx scripts/verify-checkpoint3.ts && tsx scripts/verify-checkpoint4.ts && tsx scripts/verify-checkpoint5.ts && tsx scripts/run-ai-repro.ts && tsx scripts/run-gue-convergence.ts && python ml-research/arb_benchmark.py && python ml-research/verify_214_zeros_arb.py && tsx scripts/build-audit-report.ts"
   },
   "dependencies": {
     "express": "^5.3.0",

@@ -1,0 +1,292 @@
+{
+  "referenceValues": {
+    "wignerSurmiseGueMeanR": 0.60266,
+    "largeNGueMeanR": 0.5996,
+    "goeMeanR": 0.5307,
+    "poissonMeanR": 0.38629,
+    "wignerSurmiseGueVarS": 0.1781,
+    "poissonVarS": 1
+  },
+  "unfoldingNote": "GUE eigenvalues trim 8% edge tails per side to stay in Wigner semicircle bulk; r_n is locally insensitive rather than strictly invariant to density variation.",
+  "runs": [
+    {
+      "source": "GUE_N24_M25",
+      "seed": 101,
+      "matrixSize": 24,
+      "ensembleCount": 25,
+      "trimPerSide": 1,
+      "retainedEigenvaluesTotal": 550,
+      "spacingCount": 525,
+      "meanS": 1.0000000000000002,
+      "varS": 0.18836794959034603,
+      "varS_CI95": [
+        0.16978755482096367,
+        0.20765571423745732
+      ],
+      "meanR": 0.5900753134881873,
+      "meanR_CI95": [
+        0.5690401618137951,
+        0.6090101737171545
+      ],
+      "l2VsGue": 0.057873803100013305,
+      "l2Gue_CI95": [
+        0.054106193154504933,
+        0.1140357957633414
+      ],
+      "l2VsPoisson": 0.3361079577896532,
+      "ksVsGue": 0.021835843641372477,
+      "ksPValueGue": 0.9619627431186151,
+      "ksVsPoisson": 0.28559110749023575,
+      "r2RmseVsMontgomery": 0.11636672544276333,
+      "computeMs": 72.4625
+    },
+    {
+      "source": "GUE_N48_M10",
+      "seed": 202,
+      "matrixSize": 48,
+      "ensembleCount": 10,
+      "trimPerSide": 3,
+      "retainedEigenvaluesTotal": 420,
+      "spacingCount": 410,
+      "meanS": 1,
+      "varS": 0.17164291336859053,
+      "varS_CI95": [
+        0.1567954067981163,
+        0.18625153330728644
+      ],
+      "meanR": 0.6141252049783293,
+      "meanR_CI95": [
+        0.5947479871168188,
+        0.6325153226194381
+      ],
+      "l2VsGue": 0.0879653176171348,
+      "l2Gue_CI95": [
+        0.07942266124107428,
+        0.16191246356319336
+      ],
+      "l2VsPoisson": 0.33846510377181144,
+      "ksVsGue": 0.03717208508309611,
+      "ksPValueGue": 0.6148248313193669,
+      "ksVsPoisson": 0.27419009931525423,
+      "r2RmseVsMontgomery": 0.14136817139311045,
+      "computeMs": 58.643700000000024
+    },
+    {
+      "source": "GUE_N48_M25",
+      "seed": 203,
+      "matrixSize": 48,
+      "ensembleCount": 25,
+      "trimPerSide": 3,
+      "retainedEigenvaluesTotal": 1050,
+      "spacingCount": 1025,
+      "meanS": 1.0000000000000007,
+      "varS": 0.17542855623228248,
+      "varS_CI95": [
+        0.16166593640552812,
+        0.19100451745876712
+      ],
+      "meanR": 0.6055800985166775,
+      "meanR_CI95": [
+        0.5886071059934697,
+        0.6227110760884478
+      ],
+      "l2VsGue": 0.028306393873286158,
+      "l2Gue_CI95": [
+        0.03016145600898039,
+        0.07395551172781244
+      ],
+      "l2VsPoisson": 0.34569359175172804,
+      "ksVsGue": 0.0151626615521544,
+      "ksPValueGue": 0.9714842478942537,
+      "ksVsPoisson": 0.2895619854007493,
+      "r2RmseVsMontgomery": 0.07125837025057218,
+      "computeMs": 115.4411
+    },
+    {
+      "source": "GUE_N48_M45",
+      "seed": 204,
+      "matrixSize": 48,
+      "ensembleCount": 45,
+      "trimPerSide": 3,
+      "retainedEigenvaluesTotal": 1890,
+      "spacingCount": 1845,
+      "meanS": 0.9999999999999991,
+      "varS": 0.18432122267957401,
+      "varS_CI95": [
+        0.17439302834852746,
+        0.19403105763018463
+      ],
+      "meanR": 0.5923704718181387,
+      "meanR_CI95": [
+        0.5783882331213936,
+        0.6046959403005363
+      ],
+      "l2VsGue": 0.026102476735582445,
+      "l2Gue_CI95": [
+        0.02765991495163137,
+        0.05769663681024772
+      ],
+      "l2VsPoisson": 0.3350911677080137,
+      "ksVsGue": 0.01824033081332954,
+      "ksPValueGue": 0.5675397780881044,
+      "ksVsPoisson": 0.2816124543304498,
+      "r2RmseVsMontgomery": 0.05974882987497113,
+      "computeMs": 205.21290000000005
+    },
+    {
+      "source": "GUE_N72_M25",
+      "seed": 303,
+      "matrixSize": 72,
+      "ensembleCount": 25,
+      "trimPerSide": 5,
+      "retainedEigenvaluesTotal": 1550,
+      "spacingCount": 1525,
+      "meanS": 1.0000000000000007,
+      "varS": 0.18255996409491107,
+      "varS_CI95": [
+        0.16582739411585193,
+        0.20223697317311548
+      ],
+      "meanR": 0.6008996356470585,
+      "meanR_CI95": [
+        0.585724261228578,
+        0.6162562307766322
+      ],
+      "l2VsGue": 0.04518843190381373,
+      "l2Gue_CI95": [
+        0.03856369016038778,
+        0.08113530346280147
+      ],
+      "l2VsPoisson": 0.3453753596309866,
+      "ksVsGue": 0.01579542136139256,
+      "ksPValueGue": 0.8384956252491402,
+      "ksVsPoisson": 0.29216723335596656,
+      "r2RmseVsMontgomery": 0.07235663327486888,
+      "computeMs": 414.40509999999995
+    },
+    {
+      "source": "GUE_N96_M15",
+      "seed": 404,
+      "matrixSize": 96,
+      "ensembleCount": 15,
+      "trimPerSide": 7,
+      "retainedEigenvaluesTotal": 1230,
+      "spacingCount": 1215,
+      "meanS": 0.9999999999999987,
+      "varS": 0.1825237134616195,
+      "varS_CI95": [
+        0.16761378965588067,
+        0.20006190930714413
+      ],
+      "meanR": 0.5978522191159935,
+      "meanR_CI95": [
+        0.58253691939731,
+        0.6122981010943809
+      ],
+      "l2VsGue": 0.033610151484042686,
+      "l2Gue_CI95": [
+        0.030967128026293922,
+        0.07514777962316187
+      ],
+      "l2VsPoisson": 0.3397577169252282,
+      "ksVsGue": 0.011605106810460453,
+      "ksPValueGue": 0.9965379884755985,
+      "ksVsPoisson": 0.28803515067094065,
+      "r2RmseVsMontgomery": 0.06358682442318425,
+      "computeMs": 521.0006000000001
+    },
+    {
+      "source": "Riemann_[1000,2200]",
+      "seed": null,
+      "matrixSize": null,
+      "ensembleCount": 42,
+      "trimPerSide": 0,
+      "retainedEigenvaluesTotal": 1053,
+      "spacingCount": 1052,
+      "meanS": 1,
+      "varS": 0.1501021010483056,
+      "varS_CI95": [
+        0.1442570086246718,
+        0.155591859566939
+      ],
+      "meanR": 0.6199358244974608,
+      "meanR_CI95": [
+        0.6116878184294894,
+        0.6307961261883871
+      ],
+      "l2VsGue": 0.06536336114326295,
+      "l2Gue_CI95": [
+        0.05748800013080155,
+        0.09790978051968567
+      ],
+      "l2VsPoisson": 0.37719788574463736,
+      "ksVsGue": 0.0426704179082362,
+      "ksPValueGue": 0.04213173095776659,
+      "ksVsPoisson": 0.3182734582142722,
+      "r2RmseVsMontgomery": 0.08757123991796015,
+      "computeMs": null
+    },
+    {
+      "source": "Riemann_[50000,50400]",
+      "seed": null,
+      "matrixSize": null,
+      "ensembleCount": 22,
+      "trimPerSide": 0,
+      "retainedEigenvaluesTotal": 572,
+      "spacingCount": 571,
+      "meanS": 1.000000000000001,
+      "varS": 0.1639871514331009,
+      "varS_CI95": [
+        0.15070679365358383,
+        0.18349570341911198
+      ],
+      "meanR": 0.608295316765935,
+      "meanR_CI95": [
+        0.5845680401199037,
+        0.630129167018097
+      ],
+      "l2VsGue": 0.06798688067465126,
+      "l2Gue_CI95": [
+        0.058153636308701045,
+        0.13239933385342387
+      ],
+      "l2VsPoisson": 0.36018163244444507,
+      "ksVsGue": 0.029290585122114007,
+      "ksPValueGue": 0.7052908920826346,
+      "ksVsPoisson": 0.30958299877280265,
+      "r2RmseVsMontgomery": 0.09838851493738995,
+      "computeMs": null
+    },
+    {
+      "source": "Poisson_Control_1000",
+      "seed": null,
+      "matrixSize": null,
+      "ensembleCount": 40,
+      "trimPerSide": 0,
+      "retainedEigenvaluesTotal": 1001,
+      "spacingCount": 1000,
+      "meanS": 1.0301045738396253,
+      "varS": 1.0221337096662901,
+      "varS_CI95": [
+        0.8842582595076851,
+        1.1573925864255012
+      ],
+      "meanR": 0.3905978439247616,
+      "meanR_CI95": [
+        0.3657326145427274,
+        0.40693698022884955
+      ],
+      "l2VsGue": 0.33755519699568215,
+      "l2Gue_CI95": [
+        0.31379419220558524,
+        0.36677013180391477
+      ],
+      "l2VsPoisson": 0.04056514039078404,
+      "ksVsGue": 0.2766364123461793,
+      "ksPValueGue": 2.0407643909761568e-67,
+      "ksVsPoisson": 0.028175135342404234,
+      "r2RmseVsMontgomery": 0.3393099003163663,
+      "computeMs": null
+    }
+  ]
+}
