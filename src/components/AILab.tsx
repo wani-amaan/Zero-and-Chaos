@@ -29,6 +29,7 @@ export function AILab() {
   const [epochs, setEpochs] = useState(100);
   const [treeCount, setTreeCount] = useState(64);
   const [seed, setSeed] = useState(2025);
+  const [showAllSamples, setShowAllSamples] = useState(false);
 
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const [hoverInfo, setHoverInfo] = useState<string | null>(null);
@@ -48,6 +49,38 @@ export function AILab() {
     [zeros, seed]
   );
 
+  const topAnomalies = useMemo(
+    () => [...isoResult.items].sort((a, b) => b.anomalyScore - a.anomalyScore).slice(0, 10),
+    [isoResult.items]
+  );
+
+  const kmeansSummary = useMemo(() => {
+    const groups: Array<{ source: 'riemann' | 'gue' | 'poisson'; name: string; refRatio: string }> = [
+      { source: 'riemann', name: 'Riemann Zeros (Live)', refRatio: '—' },
+      { source: 'gue', name: 'GUE Random Matrices', refRatio: '0.603' },
+      { source: 'poisson', name: 'Poisson Independent', refRatio: '0.386' },
+    ];
+    return groups.map((g) => {
+      const pts = kmeansResult.points.filter((p) => p.source === g.source);
+      const count = pts.length;
+      const avg = (fn: (p: (typeof pts)[number]) => number) =>
+        count > 0 ? pts.reduce((a, p) => a + fn(p), 0) / count : 0;
+      const guePct =
+        count > 0
+          ? (pts.filter((p) => p.clusterId === kmeansResult.gueClusterId).length / count) * 100
+          : 0;
+      return {
+        ...g,
+        count,
+        meanRatio: avg((p) => p.meanRatio),
+        spacingStd: avg((p) => p.spacingStd),
+        smallGapPct: avg((p) => p.smallGapFrac) * 100,
+        lag1Corr: avg((p) => p.lag1Corr),
+        guePct,
+      };
+    });
+  }, [kmeansResult]);
+
   const scatter3D = useMemo<ScatterPlot3DData | null>(() => {
     if (dimMode !== '3d') return null;
 
@@ -61,6 +94,7 @@ export function AILab() {
           color: s.predError <= s.smoothError ? '#2563EB' : '#D97706',
           stroke: '#0F172A',
           size: 4.5,
+          label: `Zero #${s.seqIndex}`,
         })),
         xLabel: 'Zero Height γ',
         yLabel: 'Smooth Error',
@@ -82,6 +116,7 @@ export function AILab() {
               : '#D97706'
             : 'rgba(15, 23, 42, 0.45)',
           size: it.isFlagged ? 4.6 : 2.6,
+          label: `Pair #${it.pairIndex + 1} (${it.kind})`,
         })),
         xLabel: 'Spacing Gap s',
         yLabel: 'Mid |ζ(½+it)|',
@@ -115,6 +150,7 @@ export function AILab() {
         stroke: p.source === 'riemann' ? '#F59E0B' : undefined,
         shape: p.source === 'poisson' ? 'square' : p.source === 'riemann' ? 'diamond' : 'circle',
         size: p.source === 'riemann' ? 4.8 : 3.8,
+        label: p.id,
       })),
       centroids,
       xLabel: 'Ratio ⟨r̃⟩',
@@ -387,6 +423,8 @@ export function AILab() {
     }
   };
 
+  const visibleMlpSamples = showAllSamples ? mlpResult.samples : mlpResult.samples.slice(0, 8);
+
   return (
     <div className="grid grid-cols-1 xl:grid-cols-[minmax(0,1fr)_350px] gap-4 items-start">
       <div className="space-y-4 min-w-0">
@@ -492,7 +530,15 @@ export function AILab() {
           )}
 
           <div className="px-4 py-2 border-t border-stone-100 bg-stone-50/70 flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-600">
-            {viewMode === 'mlp' ? (
+            {dimMode === '3d' ? (
+              <span className="text-slate-600">
+                {viewMode === 'mlp'
+                  ? '3D Points: Zero Height γ × Smooth Error × MLP Error Δγ (blue = beats smooth baseline)'
+                  : viewMode === 'anomalies'
+                  ? '3D Points: Gap s × Midpoint |ζ(½+it)| × Score (amber plane = outlier threshold)'
+                  : '3D Feature Space: Ratio ⟨r̃⟩ × Std Dev σ × Lag-1 Correlation ρ₁'}
+              </span>
+            ) : viewMode === 'mlp' ? (
               <div className="flex flex-wrap items-center gap-4">
                 <span className="flex items-center gap-1.5">
                   <span className="inline-block h-0.5 w-4 bg-blue-600" /> Adam MLP Train RMSE
@@ -540,9 +586,20 @@ export function AILab() {
                 <CheckCircle2 className="h-4 w-4 text-emerald-600" />
                 Held-Out Predictions vs. Exact Hardy Z(t) &amp; Brent Verification
               </h3>
-              <span className="text-[11px] font-mono tabular-nums text-emerald-700 font-medium">
-                {mlpResult.verifiedCount} of {mlpResult.samples.length} verified (|ζ| &lt; 5 × 10⁻⁵)
-              </span>
+              <div className="flex items-center gap-3">
+                <span className="text-[11px] font-mono tabular-nums text-emerald-700 font-medium">
+                  {mlpResult.verifiedCount} of {mlpResult.samples.length} verified (|ζ| &lt; 5 × 10⁻⁵)
+                </span>
+                {mlpResult.samples.length > 8 && (
+                  <button
+                    type="button"
+                    onClick={() => setShowAllSamples((v) => !v)}
+                    className="text-[11px] font-semibold text-blue-700 hover:underline"
+                  >
+                    {showAllSamples ? 'Show top 8' : `Show all ${mlpResult.samples.length}`}
+                  </button>
+                )}
+              </div>
             </div>
             <div className="overflow-x-auto">
               <table className="w-full text-left text-xs">
@@ -562,7 +619,7 @@ export function AILab() {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-stone-100 font-mono text-[11.5px] tabular-nums">
-                  {mlpResult.samples.slice(0, 8).map((s) => (
+                  {visibleMlpSamples.map((s) => (
                     <tr key={s.seqIndex} className="hover:bg-stone-50/80">
                       <td className="px-3 py-2 text-slate-700 font-medium">#{s.seqIndex}</td>
                       <td className="px-3 py-2 text-right text-blue-700">{s.predGamma.toFixed(5)}</td>
@@ -586,6 +643,118 @@ export function AILab() {
                         >
                           {s.passedVerification ? 'Verified' : 'Unverified'}
                         </span>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </section>
+        )}
+
+        {viewMode === 'anomalies' && topAnomalies.length > 0 && (
+          <section className="rounded-lg border border-stone-200 bg-white overflow-hidden">
+            <div className="px-4 py-2.5 border-b border-stone-200 bg-stone-50/70 flex flex-wrap items-center justify-between gap-2">
+              <h3 className="font-display text-sm font-semibold text-slate-900 flex items-center gap-1.5">
+                <ShieldAlert className="h-4 w-4 text-rose-600" />
+                Top Spectral Spacing Outliers (Isolation Forest)
+              </h3>
+              <span className="text-[11px] font-mono tabular-nums text-slate-600">
+                Showing top {topAnomalies.length} of {isoResult.items.length} spacings
+              </span>
+            </div>
+            <div className="overflow-x-auto">
+              <table className="w-full text-left text-xs">
+                <thead className="bg-stone-50 text-[11px] font-semibold text-slate-600 border-b border-stone-200">
+                  <tr>
+                    <th className="px-3 py-2">Pair</th>
+                    <th className="px-3 py-2 text-right">Left Zero γ<sub>i</sub></th>
+                    <th className="px-3 py-2 text-right">Right Zero γ<sub>i+1</sub></th>
+                    <th className="px-3 py-2 text-right">Unfolded Gap s</th>
+                    <th className="px-3 py-2 text-right">Midpoint |ζ|</th>
+                    <th className="px-3 py-2 text-right">Score</th>
+                    <th className="px-3 py-2 text-center">Class</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-stone-100 font-mono text-[11.5px] tabular-nums">
+                  {topAnomalies.map((it) => (
+                    <tr key={it.pairIndex} className="hover:bg-stone-50/80">
+                      <td className="px-3 py-2 text-slate-700 font-medium">#{it.pairIndex + 1}</td>
+                      <td className="px-3 py-2 text-right text-slate-800">{it.gammaLeft.toFixed(4)}</td>
+                      <td className="px-3 py-2 text-right text-slate-800">{it.gammaRight.toFixed(4)}</td>
+                      <td className="px-3 py-2 text-right font-semibold text-slate-900">
+                        {it.unfoldedGap.toFixed(3)}
+                      </td>
+                      <td className="px-3 py-2 text-right text-slate-700">
+                        <ScientificNumber value={it.midZetaMag} decimals={2} />
+                      </td>
+                      <td className="px-3 py-2 text-right font-semibold text-slate-900">
+                        {it.anomalyScore.toFixed(3)}
+                      </td>
+                      <td className="px-3 py-2 text-center">
+                        <span
+                          className={`inline-block px-2 py-0.5 rounded text-[10px] font-sans font-semibold ${
+                            it.kind === 'compressed-pair'
+                              ? 'bg-rose-50 text-rose-700 border border-rose-200'
+                              : it.kind === 'wide-void'
+                              ? 'bg-amber-50 text-amber-700 border border-amber-200'
+                              : 'bg-stone-100 text-slate-600 border border-stone-200'
+                          }`}
+                        >
+                          {it.kind === 'compressed-pair'
+                            ? 'Compressed Pair'
+                            : it.kind === 'wide-void'
+                            ? 'Wide Void'
+                            : 'Normal'}
+                        </span>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </section>
+        )}
+
+        {viewMode === 'kmeans' && kmeansSummary.length > 0 && (
+          <section className="rounded-lg border border-stone-200 bg-white overflow-hidden">
+            <div className="px-4 py-2.5 border-b border-stone-200 bg-stone-50/70 flex flex-wrap items-center justify-between gap-2">
+              <h3 className="font-display text-sm font-semibold text-slate-900 flex items-center gap-1.5">
+                <ScatterChart className="h-4 w-4 text-teal-600" />
+                Ensemble Statistical Signature (Unsupervised 4D Features)
+              </h3>
+              <span className="text-[11px] font-mono tabular-nums text-teal-700 font-medium">
+                Synthetic purity: {(kmeansResult.clusterPurity * 100).toFixed(1)}%
+              </span>
+            </div>
+            <div className="overflow-x-auto">
+              <table className="w-full text-left text-xs">
+                <thead className="bg-stone-50 text-[11px] font-semibold text-slate-600 border-b border-stone-200">
+                  <tr>
+                    <th className="px-3 py-2">Spectral Ensemble</th>
+                    <th className="px-3 py-2 text-right">Windows</th>
+                    <th className="px-3 py-2 text-right">Mean ⟨r̃⟩</th>
+                    <th className="px-3 py-2 text-right">Theory ⟨r̃⟩</th>
+                    <th className="px-3 py-2 text-right">Std Dev σ</th>
+                    <th className="px-3 py-2 text-right">Small Gaps</th>
+                    <th className="px-3 py-2 text-right">Lag-1 ρ₁</th>
+                    <th className="px-3 py-2 text-right">GUE Cluster</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-stone-100 font-mono text-[11.5px] tabular-nums">
+                  {kmeansSummary.map((row) => (
+                    <tr key={row.source} className="hover:bg-stone-50/80">
+                      <td className="px-3 py-2 font-sans font-semibold text-slate-800">{row.name}</td>
+                      <td className="px-3 py-2 text-right text-slate-700">{row.count}</td>
+                      <td className="px-3 py-2 text-right font-semibold text-slate-900">
+                        {row.meanRatio.toFixed(3)}
+                      </td>
+                      <td className="px-3 py-2 text-right text-slate-500">{row.refRatio}</td>
+                      <td className="px-3 py-2 text-right text-slate-700">{row.spacingStd.toFixed(3)}</td>
+                      <td className="px-3 py-2 text-right text-slate-700">{row.smallGapPct.toFixed(1)}%</td>
+                      <td className="px-3 py-2 text-right text-slate-700">{row.lag1Corr.toFixed(3)}</td>
+                      <td className="px-3 py-2 text-right font-semibold text-teal-700">
+                        {row.guePct.toFixed(0)}%
                       </td>
                     </tr>
                   ))}

@@ -52,6 +52,15 @@ interface Vec3 {
   z: number;
 }
 
+interface ProjectedSample {
+  sx: number;
+  sy: number;
+  x: number;
+  y: number;
+  z: number;
+  label?: string;
+}
+
 function colorRamp(t: number, palette: 'viridis' | 'thermal' | 'teal'): [number, number, number] {
   const u = Math.max(0, Math.min(1, t));
   if (palette === 'thermal') {
@@ -66,11 +75,20 @@ function colorRamp(t: number, palette: 'viridis' | 'thermal' | 'teal'): [number,
     const b = Math.round(255 - 125 * u);
     return [r, g, b];
   }
-  // Clean scientific blue-teal-amber ramp
   const r = Math.round(20 + 225 * Math.pow(u, 1.4));
   const g = Math.round(70 + 135 * Math.sin(u * Math.PI * 0.92));
   const b = Math.round(180 * (1 - 0.78 * u));
   return [r, g, b];
+}
+
+function formatAxisNum(v: number): string {
+  const abs = Math.abs(v);
+  if (abs === 0) return '0';
+  if (abs >= 1000) return v.toFixed(1);
+  if (abs >= 100) return v.toFixed(1);
+  if (abs >= 10) return v.toFixed(2);
+  if (abs >= 0.01) return v.toFixed(3);
+  return v.toExponential(1);
 }
 
 function buildViewProj(aspect: number, yawDeg: number, pitchDeg: number, dist: number) {
@@ -121,8 +139,10 @@ export function ScientificPlot3D({
   heightClass = 'h-[330px] sm:h-[410px] xl:h-[460px]',
 }: ScientificPlot3DProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
+  const projectedSamplesRef = useRef<ProjectedSample[]>([]);
   const [orbit, setOrbit] = useState({ yaw: -38, pitch: 26, dist: 4.35 });
   const [isDragging, setIsDragging] = useState(false);
+  const [hoverText, setHoverText] = useState<string | null>(null);
 
   const dragRef = useRef<{
     active: boolean;
@@ -146,6 +166,10 @@ export function ScientificPlot3D({
   });
 
   const rafRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    setHoverText(null);
+  }, [data]);
 
   useEffect(() => {
     const onWinMove = (e: MouseEvent) => {
@@ -270,7 +294,6 @@ export function ScientificPlot3D({
       const ySpan = Math.max(1e-9, yMax - yMin);
       const zSpan = Math.max(1e-9, zMax - zMin);
 
-      // Map data coordinates cleanly to [-1,1] x [-1,1] x [-0.45, 0.7] world box
       const toWorld = (x: number, y: number, z: number): Vec3 => ({
         x: ((x - xMin) / xSpan) * 2 - 1,
         y: ((z - zMin) / zSpan) * 1.15 - 0.45,
@@ -279,8 +302,8 @@ export function ScientificPlot3D({
 
       const floorY = -0.45;
       const topY = 0.7;
+      const samples: ProjectedSample[] = [];
 
-      // 1. Draw floor grid lines (4x4)
       ctx.strokeStyle = 'rgba(148, 163, 184, 0.35)';
       ctx.lineWidth = 1 * dpr;
       for (let i = 0; i <= 4; i++) {
@@ -303,7 +326,6 @@ export function ScientificPlot3D({
         }
       }
 
-      // 2. Render exact depth-sorted geometry
       if (data.kind === 'surface') {
         const ny = data.ys.length;
         const nx = data.xs.length;
@@ -313,6 +335,19 @@ export function ScientificPlot3D({
           pts: Array<{ sx: number; sy: number }>;
           fill: string;
         }> = [];
+
+        for (let yi = 0; yi < ny; yi++) {
+          for (let xi = 0; xi < nx; xi++) {
+            const xv = data.xs[xi];
+            const yv = data.ys[yi];
+            const zv = data.zs[yi][xi];
+            const w = toWorld(xv, yv, zv);
+            const p = proj(w.x, w.y, w.z, width, height);
+            if (p.visible) {
+              samples.push({ sx: p.sx / dpr, sy: p.sy / dpr, x: xv, y: yv, z: zv });
+            }
+          }
+        }
 
         for (let yi = 0; yi < ny - 1; yi++) {
           for (let xi = 0; xi < nx - 1; xi++) {
@@ -337,7 +372,6 @@ export function ScientificPlot3D({
             const normZ = (avgZ - zMin) / zSpan;
             const [r, g, b] = colorRamp(normZ, palette);
 
-            // Subtle directional light shading from surface normal
             const ux = w10.x - w00.x;
             const uy = w10.y - w00.y;
             const uz = w10.z - w00.z;
@@ -395,7 +429,6 @@ export function ScientificPlot3D({
           ctx.stroke();
         }
       } else {
-        // Optional threshold horizontal plane
         if (data.thresholdPlaneZ !== undefined) {
           const tz = ((data.thresholdPlaneZ - zMin) / zSpan) * 1.15 - 0.45;
           const c0 = proj(-1, tz, -1, width, height);
@@ -432,6 +465,14 @@ export function ScientificPlot3D({
           const fl = proj(w.x, floorY, w.z, width, height);
           if (!p.visible || !fl.visible) continue;
           projectedPts.push({ sx: p.sx, sy: p.sy, fx: fl.sx, fy: fl.sy, depth: p.depth, pt });
+          samples.push({
+            sx: p.sx / dpr,
+            sy: p.sy / dpr,
+            x: pt.x,
+            y: pt.y,
+            z: pt.z,
+            label: pt.label,
+          });
         }
 
         projectedPts.sort((a, b) => b.depth - a.depth);
@@ -483,7 +524,8 @@ export function ScientificPlot3D({
         }
       }
 
-      // 3. Dynamic outer axis ticks & titles (frontmost floor edges + left-back vertical pole)
+      projectedSamplesRef.current = samples;
+
       const yawRad = (orbit.yaw * Math.PI) / 180;
       const cosY = Math.cos(yawRad);
       const sinY = Math.sin(yawRad);
@@ -541,6 +583,36 @@ export function ScientificPlot3D({
     return () => ro.disconnect();
   }, [data, bounds, orbit, isDragging]);
 
+  const updateHoverPoint = (clientX: number, clientY: number) => {
+    const canvas = canvasRef.current;
+    if (!canvas || isDragging) return;
+    const rect = canvas.getBoundingClientRect();
+    const mx = clientX - rect.left;
+    const my = clientY - rect.top;
+
+    let best: ProjectedSample | null = null;
+    let bestDist = 24;
+    for (const pt of projectedSamplesRef.current) {
+      const d = Math.hypot(pt.sx - mx, pt.sy - my);
+      if (d < bestDist) {
+        bestDist = d;
+        best = pt;
+      }
+    }
+
+    if (!best) {
+      setHoverText(null);
+      return;
+    }
+
+    const prefix = best.label ? `${best.label} • ` : '';
+    setHoverText(
+      `${prefix}${data.xLabel}: ${formatAxisNum(best.x)} • ${data.yLabel}: ${formatAxisNum(
+        best.y
+      )} • ${data.zLabel}: ${formatAxisNum(best.z)}`
+    );
+  };
+
   const handleWheel = (e: React.WheelEvent<HTMLCanvasElement>) => {
     if (!e.ctrlKey && !e.metaKey) return;
     e.preventDefault();
@@ -550,13 +622,26 @@ export function ScientificPlot3D({
     }));
   };
 
+  const surfaceStops = useMemo(() => {
+    if (data.kind !== 'surface') return null;
+    const pal = data.colorPalette ?? 'viridis';
+    const colors = [0, 0.33, 0.66, 1].map((t) => {
+      const [r, g, b] = colorRamp(t, pal);
+      return `rgb(${r},${g},${b})`;
+    });
+    return { gradient: `linear-gradient(90deg, ${colors.join(', ')})` };
+  }, [data]);
+
   return (
     <div className={`relative w-full ${heightClass} p-2 bg-white select-none`}>
       <div className="relative w-full h-full rounded-lg overflow-hidden border border-stone-200 bg-[#F9F8F5]">
         <canvas
           ref={canvasRef}
           onWheel={handleWheel}
+          onMouseMove={(e) => updateHoverPoint(e.clientX, e.clientY)}
+          onMouseLeave={() => setHoverText(null)}
           onMouseDown={(e) => {
+            setHoverText(null);
             dragRef.current = {
               active: true,
               startX: e.clientX,
@@ -568,6 +653,7 @@ export function ScientificPlot3D({
           onTouchStart={(e) => {
             if (e.touches.length === 1) {
               const t = e.touches[0];
+              updateHoverPoint(t.clientX, t.clientY);
               touchRef.current = {
                 mode: 'orbit',
                 startX: t.clientX,
@@ -644,8 +730,25 @@ export function ScientificPlot3D({
         />
 
         <div className="hidden sm:block pointer-events-none absolute top-2.5 left-2.5 px-2 py-0.5 rounded bg-white/90 border border-stone-200 text-[10px] text-slate-600">
-          Drag 360° orbit • Ctrl+Scroll / Pinch zoom
+          Drag 360° orbit • Hover for values • Ctrl+Scroll / Pinch zoom
         </div>
+
+        {hoverText && (
+          <div className="pointer-events-none absolute bottom-2.5 right-2.5 max-w-[90%] rounded bg-white/95 border border-stone-200 px-2.5 py-1 text-[10.5px] font-mono text-slate-800 shadow-xs truncate">
+            {hoverText}
+          </div>
+        )}
+
+        {surfaceStops && (
+          <div className="pointer-events-none absolute bottom-2.5 left-2.5 rounded bg-white/92 border border-stone-200 px-2 py-1 text-[9.5px] font-mono text-slate-700 flex items-center gap-1.5">
+            <span>{formatAxisNum(bounds.zMin)}</span>
+            <span
+              className="inline-block h-2 w-16 rounded-xs border border-stone-300"
+              style={{ background: surfaceStops.gradient }}
+            />
+            <span>{formatAxisNum(bounds.zMax)}</span>
+          </div>
+        )}
 
         <div className="absolute top-2.5 right-2.5 flex items-center gap-1 rounded bg-white/92 border border-stone-200 p-0.5 text-[10px] font-mono">
           {[

@@ -612,7 +612,15 @@ export function PrimeWaveLab() {
         )}
 
         <div className="px-4 py-2 border-t border-stone-100 bg-stone-50/70 flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-600">
-          {viewMode === 'spectrum' ? (
+          {dimMode === '3d' ? (
+            <span className="text-slate-600">
+              {viewMode === 'staircase'
+                ? `3D Surface: Explicit prime-wave ψ_K(x) evolving across K = 1..${zeroCount} zeros`
+                : viewMode === 'error'
+                ? '3D Surface: Prime error |ψ − ψ_K| across off-line perturbation σ₁ ∈ [0.50, 0.94]'
+                : '3D Surface: Prime Fourier spectrum S(ω) sharpened across cutoff X = 80..1000'}
+            </span>
+          ) : viewMode === 'spectrum' ? (
             <div className="flex flex-wrap items-center gap-4">
               <span className="flex items-center gap-1.5">
                 <span className="inline-block h-0.5 w-4 bg-teal-700" /> Prime Spectrum S(ω)

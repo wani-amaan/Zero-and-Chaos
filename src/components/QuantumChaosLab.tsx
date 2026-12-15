@@ -323,7 +323,7 @@ export function QuantumChaosLab() {
         }
         drawAxisLabels('Probability Density P(s)', 'Normalized Level Spacing s');
         if (!hasRichRiemannSample) {
-          drawHintPill('11 zeros loaded — Hunt [10–600] for smooth Riemann bars');
+          drawHintPill(`${zeros.length} zeros loaded — Hunt [10–600] for smooth Riemann bars`);
         }
         return;
       }
@@ -522,6 +522,7 @@ export function QuantumChaosLab() {
     showPoisson,
     showTheory,
     dimMode,
+    zeros.length,
   ]);
 
   const updateHover = (clientX: number, rect: DOMRect) => {
@@ -676,6 +677,15 @@ export function QuantumChaosLab() {
         )}
 
         <div className="px-4 py-2 border-t border-stone-100 bg-stone-50/70 flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-600">
+          {dimMode === '3d' ? (
+            <span className="text-slate-600">
+              {viewMode === 'spacing'
+                ? '3D Surface: GUE P(s) across matrix size N = 10..40 • Dark front curve: live Riemann zeros'
+                : viewMode === 'pair-correlation'
+                ? '3D Surface: GUE Pair Correlation R₂(u) across N = 10..40 • Dark front curve: live Riemann zeros'
+                : '3D Surface: Eigenvalue density ρ(λ) across N = 10..40 • Dark front curve: Wigner Semicircle'}
+            </span>
+          ) : (
           <div className="flex flex-wrap items-center gap-4">
             {showRiemann && (viewMode !== 'pair-correlation' || hasRichRiemannSample) && (
               <span className="flex items-center gap-1.5">
@@ -703,6 +713,7 @@ export function QuantumChaosLab() {
               </span>
             )}
           </div>
+          )}
           <span className="font-mono text-slate-500">
             {viewMode === 'spacing'
               ? `L²(ζ,GUE)=${riemannHist.l2VsGue.toFixed(3)} vs L²(ζ,Pois)=${riemannHist.l2VsPoisson.toFixed(3)}`
