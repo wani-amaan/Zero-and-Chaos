@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
+  Box,
   Brain,
   CheckCircle2,
   RefreshCw,
@@ -14,6 +15,8 @@ import {
 } from '../math/aiValidation';
 import { useZetaStore } from '../store/useZetaStore';
 import { getAdaptiveDpr } from '../utils/devicePerf';
+import { ScientificNumber } from './ScientificNumber';
+import { ScientificPlot3D, type ScatterPlot3DData } from './ScientificPlot3D';
 
 type AiViewMode = 'mlp' | 'anomalies' | 'kmeans';
 
@@ -22,6 +25,7 @@ export function AILab() {
   const zeros = huntResult?.zeros ?? [];
 
   const [viewMode, setViewMode] = useState<AiViewMode>('mlp');
+  const [dimMode, setDimMode] = useState<'2d' | '3d'>('2d');
   const [epochs, setEpochs] = useState(100);
   const [treeCount, setTreeCount] = useState(64);
   const [seed, setSeed] = useState(2025);
@@ -44,9 +48,85 @@ export function AILab() {
     [zeros, seed]
   );
 
+  const scatter3D = useMemo<ScatterPlot3DData | null>(() => {
+    if (dimMode !== '3d') return null;
+
+    if (viewMode === 'mlp') {
+      return {
+        kind: 'scatter',
+        points: mlpResult.samples.map((s) => ({
+          x: s.trueGamma,
+          y: s.smoothError,
+          z: s.predError,
+          color: s.predError <= s.smoothError ? '#2563EB' : '#D97706',
+          stroke: '#0F172A',
+          size: 4.5,
+        })),
+        xLabel: 'Zero Height γ',
+        yLabel: 'Smooth Error',
+        zLabel: 'MLP Error Δγ',
+        dropLines: true,
+      };
+    }
+
+    if (viewMode === 'anomalies') {
+      return {
+        kind: 'scatter',
+        points: isoResult.items.map((it) => ({
+          x: it.unfoldedGap,
+          y: Math.min(4.0, it.midZetaMag),
+          z: it.anomalyScore,
+          color: it.isFlagged
+            ? it.kind === 'compressed-pair'
+              ? '#E11D48'
+              : '#D97706'
+            : 'rgba(15, 23, 42, 0.45)',
+          size: it.isFlagged ? 4.6 : 2.6,
+        })),
+        xLabel: 'Spacing Gap s',
+        yLabel: 'Mid |ζ(½+it)|',
+        zLabel: 'Anomaly Score',
+        zRange: [0.35, 0.85],
+        thresholdPlaneZ: isoResult.threshold,
+        dropLines: false,
+      };
+    }
+
+    const centroids = [0, 1]
+      .map((cId) => {
+        const grp = kmeansResult.points.filter((p) => p.clusterId === cId);
+        if (grp.length === 0) return null;
+        return {
+          x: grp.reduce((a, p) => a + p.meanRatio, 0) / grp.length,
+          y: grp.reduce((a, p) => a + p.spacingStd, 0) / grp.length,
+          z: grp.reduce((a, p) => a + p.lag1Corr, 0) / grp.length,
+          color: cId === kmeansResult.gueClusterId ? '#0D9488' : '#E11D48',
+        };
+      })
+      .filter((c): c is NonNullable<typeof c> => c !== null);
+
+    return {
+      kind: 'scatter',
+      points: kmeansResult.points.map((p) => ({
+        x: p.meanRatio,
+        y: p.spacingStd,
+        z: p.lag1Corr,
+        color: p.source === 'poisson' ? '#E11D48' : p.source === 'gue' ? '#0D9488' : '#0F172A',
+        stroke: p.source === 'riemann' ? '#F59E0B' : undefined,
+        shape: p.source === 'poisson' ? 'square' : p.source === 'riemann' ? 'diamond' : 'circle',
+        size: p.source === 'riemann' ? 4.8 : 3.8,
+      })),
+      centroids,
+      xLabel: 'Ratio ⟨r̃⟩',
+      yLabel: 'Std Dev σ',
+      zLabel: 'Lag-1 Corr ρ₁',
+      dropLines: true,
+    };
+  }, [dimMode, viewMode, mlpResult.samples, isoResult, kmeansResult]);
+
   useEffect(() => {
     const canvas = canvasRef.current;
-    if (!canvas) return;
+    if (!canvas || dimMode !== '2d') return;
 
     const draw = () => {
       const ctx = canvas.getContext('2d');
@@ -136,7 +216,7 @@ export function AILab() {
           const epVal = Math.round((maxEp * i) / 4);
           ctx.fillText(`ep=${epVal}`, toX(epVal) - 14 * dpr, height - 20 * dpr);
         }
-        drawAxisLabels('Training RMSE (Δγ)', 'Adam Optimization Epoch');
+        drawAxisLabels('Training Error RMSE (Δγ)', 'Adam Optimization Epoch');
         return;
       }
 
@@ -193,7 +273,6 @@ export function AILab() {
         return;
       }
 
-      // K-Means 2D feature scatter: x = meanRatio (<r̃>), y = spacingStd (σ)
       const pts = kmeansResult.points;
       const minX = 0.25;
       const maxX = 0.72;
@@ -216,7 +295,6 @@ export function AILab() {
       ctx.stroke();
       ctx.restore();
 
-      // Draw K-Means cluster centroids in projected 2D coordinates
       for (const cId of [0, 1] as const) {
         const group = pts.filter((p) => p.clusterId === cId);
         if (group.length === 0) continue;
@@ -276,7 +354,7 @@ export function AILab() {
     const ro = new ResizeObserver(draw);
     ro.observe(canvas);
     return () => ro.disconnect();
-  }, [viewMode, mlpResult, isoResult, kmeansResult]);
+  }, [dimMode, viewMode, mlpResult, isoResult, kmeansResult]);
 
   const updateHover = (clientX: number, rect: DOMRect) => {
     const frac = Math.max(0, Math.min(1, (clientX - rect.left - 56) / Math.max(1, rect.width - 78)));
@@ -288,7 +366,7 @@ export function AILab() {
       );
       const h = mlpResult.lossHistory[idx];
       setHoverInfo(
-        `Epoch ${h.epoch} • Train RMSE=${h.trainRmse.toFixed(3)} vs Smooth=${h.smoothRmse.toFixed(3)}`
+        `Epoch ${h.epoch} • Train RMSE: ${h.trainRmse.toFixed(3)} • Smooth baseline: ${h.smoothRmse.toFixed(3)}`
       );
       return;
     }
@@ -297,94 +375,121 @@ export function AILab() {
       const idx = Math.min(isoResult.items.length - 1, Math.round(frac * (isoResult.items.length - 1)));
       const it = isoResult.items[idx];
       setHoverInfo(
-        `[${it.gammaLeft.toFixed(2)}, ${it.gammaRight.toFixed(2)}] • s=${it.unfoldedGap.toFixed(2)} • Score=${it.anomalyScore.toFixed(2)} (${it.kind})`
+        `[${it.gammaLeft.toFixed(2)}, ${it.gammaRight.toFixed(2)}] • Gap s = ${it.unfoldedGap.toFixed(2)} • Score = ${it.anomalyScore.toFixed(2)}`
       );
       return;
     }
 
     if (viewMode === 'kmeans') {
       setHoverInfo(
-        `⟨r̃⟩ ζ=${kmeansResult.riemannMeanRatio.toFixed(3)} • GUE=${kmeansResult.gueMeanRatio.toFixed(3)} • Pois=${kmeansResult.poissonMeanRatio.toFixed(3)}`
+        `Mean ⟨r̃⟩ — Zeta: ${kmeansResult.riemannMeanRatio.toFixed(3)} • GUE: ${kmeansResult.gueMeanRatio.toFixed(3)} • Poisson: ${kmeansResult.poissonMeanRatio.toFixed(3)}`
       );
     }
   };
 
   return (
-    <div className="grid grid-cols-1 xl:grid-cols-[minmax(0,1fr)_340px] gap-4 items-start">
+    <div className="grid grid-cols-1 xl:grid-cols-[minmax(0,1fr)_350px] gap-4 items-start">
       <div className="space-y-4 min-w-0">
         <section className="rounded-lg border border-stone-200 bg-white overflow-hidden flex flex-col">
           <div className="px-4 py-3 border-b border-stone-200 flex flex-wrap items-center justify-between gap-2 bg-stone-50/70">
-            <div>
+            <div className="min-w-0">
               <h2 className="font-display text-lg font-semibold text-slate-900">
                 {viewMode === 'mlp'
-                  ? 'Residual MLP Training & Mathematical Zero Verification'
+                  ? 'Residual Neural Predictor & Exact Zero Verification'
                   : viewMode === 'anomalies'
                   ? 'Isolation Forest Spectral Spacing Anomalies'
                   : 'Unsupervised K-Means Quantum Chaos Classification'}
               </h2>
-              <p className="text-xs text-slate-500">
+              <p className="text-xs text-slate-500 leading-relaxed">
                 {viewMode === 'mlp'
                   ? zeros.length < 40
-                    ? `Small sample (${mlpResult.trainCount} train / ${mlpResult.testCount} test) — hunt [10–600] for richer validation.`
-                    : `Trained on ${mlpResult.trainCount} zeros, tested on ${mlpResult.testCount} held-out zeros & verified against Hardy Z(t).`
+                    ? `Trained on ${mlpResult.trainCount} zeros and tested on ${mlpResult.testCount} held-out zeros — hunt a wider range for richer generalization.`
+                    : `Trained on ${mlpResult.trainCount} zeros and tested on ${mlpResult.testCount} held-out zeros; every guess is verified with Hardy Z(t) and Brent root-finding.`
                   : viewMode === 'anomalies'
-                  ? `Scored ${isoResult.items.length} consecutive spacings across ${treeCount} random isolation trees (${isoResult.flaggedCount} outliers flagged).`
-                  : `Clustered ${kmeansResult.points.length} spectral windows by spacing ratio ⟨r̃⟩ & std dev (unsupervised purity ${(kmeansResult.clusterPurity * 100).toFixed(0)}%).`}
+                  ? `Scored ${isoResult.items.length} consecutive spacings across ${treeCount} random isolation trees, flagging ${isoResult.flaggedCount} statistical outliers.`
+                  : `Clustered ${kmeansResult.points.length} spectral windows without labels by spacing ratio ⟨r̃⟩ and standard deviation (${(kmeansResult.clusterPurity * 100).toFixed(0)}% GUE vs. Poisson purity).`}
               </p>
             </div>
 
-            <div className="inline-flex flex-wrap rounded-md border border-stone-200 bg-stone-100 p-0.5 text-xs">
-              <button
-                type="button"
-                onClick={() => setViewMode('mlp')}
-                className={`flex items-center gap-1 px-2.5 py-1 rounded font-semibold transition-colors ${
-                  viewMode === 'mlp' ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-600 hover:text-slate-900'
-                }`}
-              >
-                <Brain className="h-3.5 w-3.5 text-blue-600" />
-                MLP Predictor
-              </button>
-              <button
-                type="button"
-                onClick={() => setViewMode('anomalies')}
-                className={`flex items-center gap-1 px-2.5 py-1 rounded font-semibold transition-colors ${
-                  viewMode === 'anomalies'
-                    ? 'bg-white text-slate-900 shadow-xs'
-                    : 'text-slate-600 hover:text-slate-900'
-                }`}
-              >
-                <ShieldAlert className="h-3.5 w-3.5 text-rose-600" />
-                Anomaly Forest
-              </button>
-              <button
-                type="button"
-                onClick={() => setViewMode('kmeans')}
-                className={`flex items-center gap-1 px-2.5 py-1 rounded font-semibold transition-colors ${
-                  viewMode === 'kmeans' ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-600 hover:text-slate-900'
-                }`}
-              >
-                <ScatterChart className="h-3.5 w-3.5 text-teal-600" />
-                Chaos K-Means
-              </button>
+            <div className="flex flex-wrap items-center gap-1.5">
+              <div className="inline-flex rounded-md border border-stone-200 bg-stone-100 p-0.5 text-xs">
+                <button
+                  type="button"
+                  onClick={() => setDimMode('2d')}
+                  className={`px-2 py-1 rounded font-semibold transition-colors ${
+                    dimMode === '2d' ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-600 hover:text-slate-900'
+                  }`}
+                >
+                  2D
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setDimMode('3d')}
+                  className={`flex items-center gap-1 px-2 py-1 rounded font-semibold transition-colors ${
+                    dimMode === '3d' ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-600 hover:text-slate-900'
+                  }`}
+                >
+                  <Box className="h-3.5 w-3.5 text-emerald-600" />
+                  3D
+                </button>
+              </div>
+              <div className="inline-flex flex-wrap rounded-md border border-stone-200 bg-stone-100 p-0.5 text-xs">
+                <button
+                  type="button"
+                  onClick={() => setViewMode('mlp')}
+                  className={`flex items-center gap-1 px-2.5 py-1 rounded font-semibold transition-colors ${
+                    viewMode === 'mlp' ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-600 hover:text-slate-900'
+                  }`}
+                >
+                  <Brain className="h-3.5 w-3.5 text-blue-600" />
+                  MLP Predictor
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setViewMode('anomalies')}
+                  className={`flex items-center gap-1 px-2.5 py-1 rounded font-semibold transition-colors ${
+                    viewMode === 'anomalies'
+                      ? 'bg-white text-slate-900 shadow-xs'
+                      : 'text-slate-600 hover:text-slate-900'
+                  }`}
+                >
+                  <ShieldAlert className="h-3.5 w-3.5 text-rose-600" />
+                  Anomaly Forest
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setViewMode('kmeans')}
+                  className={`flex items-center gap-1 px-2.5 py-1 rounded font-semibold transition-colors ${
+                    viewMode === 'kmeans' ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-600 hover:text-slate-900'
+                  }`}
+                >
+                  <ScatterChart className="h-3.5 w-3.5 text-teal-600" />
+                  Chaos K-Means
+                </button>
+              </div>
             </div>
           </div>
 
-          <div className="relative w-full h-[310px] sm:h-[360px] p-2 bg-white">
-            <canvas
-              ref={canvasRef}
-              onMouseMove={(e) => updateHover(e.clientX, e.currentTarget.getBoundingClientRect())}
-              onTouchMove={(e) => {
-                if (e.touches[0]) updateHover(e.touches[0].clientX, e.currentTarget.getBoundingClientRect());
-              }}
-              onMouseLeave={() => setHoverInfo(null)}
-              className="w-full h-full block cursor-crosshair"
-            />
-            {hoverInfo && (
-              <div className="pointer-events-none absolute top-3.5 right-4 rounded bg-white/95 border border-stone-200 px-2.5 py-1 text-[11px] font-mono text-slate-800 shadow-xs">
-                {hoverInfo}
-              </div>
-            )}
-          </div>
+          {dimMode === '3d' && scatter3D ? (
+            <ScientificPlot3D data={scatter3D} heightClass="h-[310px] sm:h-[360px]" />
+          ) : (
+            <div className="relative w-full h-[310px] sm:h-[360px] p-2 bg-white">
+              <canvas
+                ref={canvasRef}
+                onMouseMove={(e) => updateHover(e.clientX, e.currentTarget.getBoundingClientRect())}
+                onTouchMove={(e) => {
+                  if (e.touches[0]) updateHover(e.touches[0].clientX, e.currentTarget.getBoundingClientRect());
+                }}
+                onMouseLeave={() => setHoverInfo(null)}
+                className="w-full h-full block cursor-crosshair"
+              />
+              {hoverInfo && (
+                <div className="pointer-events-none absolute top-3.5 right-4 rounded bg-white/95 border border-stone-200 px-2.5 py-1 text-[11px] font-mono text-slate-800 shadow-xs">
+                  {hoverInfo}
+                </div>
+              )}
+            </div>
+          )}
 
           <div className="px-4 py-2 border-t border-stone-100 bg-stone-50/70 flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-600">
             {viewMode === 'mlp' ? (
@@ -393,7 +498,7 @@ export function AILab() {
                   <span className="inline-block h-0.5 w-4 bg-blue-600" /> Adam MLP Train RMSE
                 </span>
                 <span className="flex items-center gap-1.5">
-                  <span className="inline-block h-0.5 w-4 border-t border-dashed border-slate-400" /> Smooth Asymptotic RMSE
+                  <span className="inline-block h-0.5 w-4 border-t border-dashed border-slate-400" /> Smooth Asymptotic Baseline
                 </span>
               </div>
             ) : viewMode === 'anomalies' ? (
@@ -418,12 +523,12 @@ export function AILab() {
                 </span>
               </div>
             )}
-            <span className="font-mono text-slate-500">
+            <span className="font-mono tabular-nums text-slate-600">
               {viewMode === 'mlp'
-                ? `Test RMSE: ${mlpResult.testRmseMlp.toFixed(3)} (Smooth: ${mlpResult.testRmseSmooth.toFixed(3)})`
+                ? `Held-out RMSE: ${mlpResult.testRmseMlp.toFixed(3)} vs. Smooth ${mlpResult.testRmseSmooth.toFixed(3)}`
                 : viewMode === 'anomalies'
-                ? `${isoResult.flaggedCount} flagged / ${isoResult.items.length} gaps`
-                : `Zeta → GUE cluster: ${kmeansResult.riemannAssignedGuePct.toFixed(0)}%`}
+                ? `${isoResult.flaggedCount} flagged out of ${isoResult.items.length} spacings`
+                : `${kmeansResult.riemannAssignedGuePct.toFixed(0)}% of Zeta windows matched GUE`}
             </span>
           </div>
         </section>
@@ -433,45 +538,47 @@ export function AILab() {
             <div className="px-4 py-2.5 border-b border-stone-200 bg-stone-50/70 flex flex-wrap items-center justify-between gap-2">
               <h3 className="font-display text-sm font-semibold text-slate-900 flex items-center gap-1.5">
                 <CheckCircle2 className="h-4 w-4 text-emerald-600" />
-                Held-Out ML Predictions vs. Exact Hardy Z(t) + Brent Verification
+                Held-Out Predictions vs. Exact Hardy Z(t) &amp; Brent Verification
               </h3>
-              <span className="text-[11px] font-mono text-emerald-700">
-                {mlpResult.verifiedCount}/{mlpResult.samples.length} verified |ζ| &lt; 5×10⁻⁵
+              <span className="text-[11px] font-mono tabular-nums text-emerald-700 font-medium">
+                {mlpResult.verifiedCount} of {mlpResult.samples.length} verified (|ζ| &lt; 5 × 10⁻⁵)
               </span>
             </div>
             <div className="overflow-x-auto">
-              <table className="w-full text-left font-mono text-[11px]">
-                <thead className="bg-stone-50 text-slate-500 border-b border-stone-200">
+              <table className="w-full text-left text-xs">
+                <thead className="bg-stone-50 text-[11px] font-semibold text-slate-600 border-b border-stone-200">
                   <tr>
-                    <th className="px-3 py-1.5">#Zero</th>
-                    <th className="px-3 py-1.5">
-                      ML Guess γ<sub>pred</sub>
+                    <th className="px-3 py-2">#Zero</th>
+                    <th className="px-3 py-2 text-right">
+                      ML Guess (γ<sub>pred</sub>)
                     </th>
-                    <th className="px-3 py-1.5">
+                    <th className="px-3 py-2 text-right">
                       |ζ(½ + iγ<sub>pred</sub>)|
                     </th>
-                    <th className="px-3 py-1.5">Brent Verified γ</th>
-                    <th className="px-3 py-1.5">|ζ(½ + iγ)|</th>
-                    <th className="px-3 py-1.5">ML Err Δγ</th>
-                    <th className="px-3 py-1.5">Status</th>
+                    <th className="px-3 py-2 text-right">Verified Zero (γ)</th>
+                    <th className="px-3 py-2 text-right">|ζ(½ + iγ)|</th>
+                    <th className="px-3 py-2 text-right">Error (|Δγ|)</th>
+                    <th className="px-3 py-2 text-center">Status</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-stone-100">
+                <tbody className="divide-y divide-stone-100 font-mono text-[11.5px] tabular-nums">
                   {mlpResult.samples.slice(0, 8).map((s) => (
-                    <tr key={s.seqIndex} className="hover:bg-stone-50">
-                      <td className="px-3 py-1.5 text-slate-700">#{s.seqIndex}</td>
-                      <td className="px-3 py-1.5 text-blue-700">{s.predGamma.toFixed(5)}</td>
-                      <td className="px-3 py-1.5 text-amber-700">{s.predZetaMag.toExponential(2)}</td>
-                      <td className="px-3 py-1.5 font-semibold text-slate-900">
+                    <tr key={s.seqIndex} className="hover:bg-stone-50/80">
+                      <td className="px-3 py-2 text-slate-700 font-medium">#{s.seqIndex}</td>
+                      <td className="px-3 py-2 text-right text-blue-700">{s.predGamma.toFixed(5)}</td>
+                      <td className="px-3 py-2 text-right text-amber-700">
+                        <ScientificNumber value={s.predZetaMag} decimals={2} />
+                      </td>
+                      <td className="px-3 py-2 text-right font-semibold text-slate-900">
                         {s.verifiedGamma !== null ? s.verifiedGamma.toFixed(8) : '—'}
                       </td>
-                      <td className="px-3 py-1.5 text-emerald-700">
-                        {s.verifiedZetaMag !== null ? s.verifiedZetaMag.toExponential(1) : '—'}
+                      <td className="px-3 py-2 text-right text-emerald-700">
+                        <ScientificNumber value={s.verifiedZetaMag} decimals={1} />
                       </td>
-                      <td className="px-3 py-1.5 text-slate-600">{s.predError.toFixed(4)}</td>
-                      <td className="px-3 py-1.5">
+                      <td className="px-3 py-2 text-right text-slate-600">{s.predError.toFixed(4)}</td>
+                      <td className="px-3 py-2 text-center">
                         <span
-                          className={`px-1.5 py-0.5 rounded text-[10px] font-semibold ${
+                          className={`inline-block px-2 py-0.5 rounded text-[10px] font-sans font-semibold ${
                             s.passedVerification
                               ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
                               : 'bg-amber-50 text-amber-700 border border-amber-200'
@@ -489,14 +596,16 @@ export function AILab() {
         )}
       </div>
 
-      <aside className="rounded-lg border border-stone-200 bg-white flex flex-col min-w-0 overflow-hidden">
+      <aside className="rounded-lg border border-stone-200 bg-white flex flex-col min-w-0 w-full overflow-hidden">
         <div className="p-3.5 border-b border-stone-200 bg-stone-50/70 space-y-2">
           <div className="flex items-center justify-between gap-2">
             <h3 className="font-display text-base font-semibold text-slate-900 flex items-center gap-1.5">
-              <Sliders className="h-4 w-4 text-blue-600" />
-              AI &amp; Validation Controls
+              <Sliders className="h-4 w-4 text-blue-600 shrink-0" />
+              <span>AI &amp; Validation Controls</span>
             </h3>
-            <span className="text-[11px] font-mono text-slate-500">{zeros.length} zeros</span>
+            <span className="text-[11px] font-mono tabular-nums text-slate-500 shrink-0">
+              {zeros.length} zeros
+            </span>
           </div>
 
           {zeros.length < 180 && (
@@ -523,7 +632,7 @@ export function AILab() {
           <label className="block space-y-1.5">
             <div className="flex justify-between font-medium text-slate-700">
               <span>MLP Training Epochs (Adam)</span>
-              <span className="font-mono text-slate-900">{epochs}</span>
+              <span className="font-mono tabular-nums text-slate-900">{epochs}</span>
             </div>
             <input
               type="range"
@@ -539,7 +648,7 @@ export function AILab() {
           <label className="block space-y-1.5">
             <div className="flex justify-between font-medium text-slate-700">
               <span>Isolation Forest Trees</span>
-              <span className="font-mono text-slate-900">{treeCount}</span>
+              <span className="font-mono tabular-nums text-slate-900">{treeCount}</span>
             </div>
             <input
               type="range"
@@ -561,35 +670,49 @@ export function AILab() {
             Retrain &amp; Re-Verify ({(mlpResult.computeMs + isoResult.computeMs + kmeansResult.computeMs).toFixed(0)} ms)
           </button>
 
-          <div className="rounded-md border border-stone-200 bg-stone-50 p-2.5 space-y-1 text-[11px] font-mono">
-            <div className="flex justify-between text-slate-700">
-              <span>MLP / Smooth RMSE:</span>
-              <span className="text-blue-700 font-semibold">
-                {mlpResult.testRmseMlp.toFixed(3)} / {mlpResult.testRmseSmooth.toFixed(3)}
+          <div className="rounded-md border border-stone-200 bg-stone-50 p-3 space-y-2.5 text-[11px]">
+            <div className="flex items-center justify-between gap-2 text-slate-700">
+              <span className="font-medium">Held-Out Error (RMSE)</span>
+              <span className="font-mono tabular-nums font-semibold text-blue-700">
+                {mlpResult.testRmseMlp.toFixed(3)}{' '}
+                <span className="text-slate-400 font-normal">vs</span>{' '}
+                <span className="text-slate-600">{mlpResult.testRmseSmooth.toFixed(3)}</span>
               </span>
             </div>
-            <div className="flex justify-between text-slate-700">
-              <span>Brent Verified Zeros:</span>
-              <span className="text-emerald-700 font-semibold">
-                {mlpResult.verifiedCount}/{mlpResult.samples.length}
+
+            <div className="flex items-center justify-between gap-2 text-slate-700">
+              <span className="font-medium">Brent-Verified Zeros</span>
+              <span className="font-mono tabular-nums font-semibold text-emerald-700">
+                {mlpResult.verifiedCount} / {mlpResult.samples.length} passed
               </span>
             </div>
-            <div className="flex justify-between text-slate-700">
-              <span>Zeta ⟨r̃⟩ / GUE / Pois:</span>
-              <span>
-                {kmeansResult.riemannMeanRatio.toFixed(2)} / {kmeansResult.gueMeanRatio.toFixed(2)} /{' '}
-                {kmeansResult.poissonMeanRatio.toFixed(2)}
-              </span>
+
+            <div className="pt-2 border-t border-stone-200/80 space-y-1">
+              <div className="font-medium text-slate-700">Mean Spacing Ratio ⟨r̃⟩</div>
+              <div className="grid grid-cols-3 gap-1.5 text-center font-mono tabular-nums">
+                <div className="rounded bg-white border border-stone-200 px-1.5 py-1">
+                  <div className="text-[10px] font-sans text-slate-500">Riemann</div>
+                  <div className="font-semibold text-slate-900">{kmeansResult.riemannMeanRatio.toFixed(2)}</div>
+                </div>
+                <div className="rounded bg-white border border-stone-200 px-1.5 py-1">
+                  <div className="text-[10px] font-sans text-slate-500">GUE</div>
+                  <div className="font-semibold text-teal-700">{kmeansResult.gueMeanRatio.toFixed(2)}</div>
+                </div>
+                <div className="rounded bg-white border border-stone-200 px-1.5 py-1">
+                  <div className="text-[10px] font-sans text-slate-500">Poisson</div>
+                  <div className="font-semibold text-rose-700">{kmeansResult.poissonMeanRatio.toFixed(2)}</div>
+                </div>
+              </div>
             </div>
           </div>
 
-          <div className="rounded-md border border-stone-200 bg-stone-50/70 p-2.5 text-[11px] text-slate-600 leading-relaxed space-y-1">
+          <div className="rounded-md border border-stone-200 bg-stone-50/70 p-3 text-[11px] text-slate-600 leading-relaxed space-y-1.5 break-words">
             <div className="font-semibold text-slate-800">ML Proposal vs. Mathematical Proof</div>
             <p>
-              <strong>Empirical ML:</strong> The MLP, Isolation Forest, and K-Means learn statistical structure directly from hunted zeros and GUE matrices.
+              <strong>Empirical ML:</strong> The MLP, Isolation Forest, and K-Means learn spacing patterns directly from live hunted zeros and GUE matrices.
             </p>
             <p>
-              <strong>Strict Verification:</strong> An ML height γ<sub>pred</sub> is never accepted as a zero until Hardy Z(t) sign change + Brent root-finding drives |ζ(½+iγ)| &lt; 5×10⁻⁵.
+              <strong>Strict Verification:</strong> A predicted height γ<sub>pred</sub> is never accepted as a zero until Hardy Z(t) bracket sign-change + Brent refinement drives |ζ(½ + iγ)| below 5 × 10⁻⁵.
             </p>
           </div>
         </div>

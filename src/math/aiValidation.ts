@@ -1,4 +1,4 @@
-import { cAbs, huntZeros, zeta, type HuntedZero } from './zetaCore';
+import { hardyZ, huntZeros, type HuntedZero } from './zetaCore';
 import {
   createSeededRng,
   generateGueMatrix,
@@ -80,6 +80,13 @@ export interface ChaosKMeansResult {
   riemannAssignedGuePct: number;
 }
 
+/**
+ * On the critical line s = 1/2 + it, |zeta(1/2 + it)| === |Z(t)| identically.
+ * Using hardyZ() delegates |t| < 400 to Borwein/Euler-Maclaurin and |t| >= 400
+ * to Riemann-Siegel C0 + C1, avoiding high-t Euler-Maclaurin divergence.
+ */
+const criticalZetaMag = (t: number): number => Math.abs(hardyZ(t));
+
 export function invertSmoothZeroHeight(targetCount: number): number {
   let t = Math.max(10, 2 * Math.PI * Math.max(2, targetCount));
   for (let iter = 0; iter < 12; iter++) {
@@ -115,15 +122,14 @@ export function trainAndValidateZeroMlp(
   const baseCount = Math.round(riemannVonMangoldtMeanCount(zeros[0].gamma) * 2) / 2;
   const smoothHeights = zeros.map((_, i) => invertSmoothZeroHeight(baseCount + i));
   const deltas = zeros.map((z, i) => z.gamma - smoothHeights[i]);
-  const tSpan = Math.max(1, zeros[zeros.length - 1].gamma - zeros[0].gamma);
   const ln3 = Math.log(3);
+  const ln5 = Math.log(5);
 
-  // Build lag-causal feature rows using preceding residuals + explicit-formula prime phase harmonics
+  // Build stationary, lag-causal feature rows using preceding residuals + explicit-formula prime phases
   const rows: Array<{ x: number[]; y: number; seqIdx: number }> = [];
   for (let i = 2; i < zeros.length; i++) {
     const g = zeros[i].gamma;
     const tPrev = zeros[i - 1].gamma;
-    const pos = (g - zeros[0].gamma) / tSpan;
     const lnG = Math.log(g);
     rows.push({
       x: [
@@ -133,10 +139,10 @@ export function trainAndValidateZeroMlp(
         Math.cos(tPrev * Math.LN2),
         Math.sin(tPrev * ln3),
         Math.cos(tPrev * ln3),
+        Math.sin(tPrev * ln5),
+        Math.cos(tPrev * ln5),
         Math.sin(lnG * 2),
         Math.cos(lnG * 2),
-        Math.sin(pos * Math.PI * 2),
-        pos - 0.5,
       ],
       y: deltas[i],
       seqIdx: i,
@@ -169,6 +175,7 @@ export function trainAndValidateZeroMlp(
   const lr = 0.02;
   const beta1 = 0.9;
   const beta2 = 0.999;
+  const weightDecay = trainRows.length < 100 ? 2.5e-3 : 1e-4;
 
   const forward = (x: number[]) => {
     const a1 = new Float64Array(h1);
@@ -261,7 +268,7 @@ export function trainAndValidateZeroMlp(
     const b2Pow = 1 - Math.pow(beta2, ep);
     let idx = 0;
     const stepParam = (cur: number): number => {
-      const g = grads[idx] + 1e-4 * cur;
+      const g = grads[idx] + weightDecay * cur;
       mAdam[idx] = beta1 * mAdam[idx] + (1 - beta1) * g;
       vAdam[idx] = beta2 * vAdam[idx] + (1 - beta2) * g * g;
       const mHat = mAdam[idx] / b1Pow;
@@ -299,7 +306,7 @@ export function trainAndValidateZeroMlp(
     const trueGamma = zeros[i].gamma;
     const smoothGamma = smoothHeights[i];
     const predGamma = smoothGamma + forward(r.x).out;
-    const predZetaMag = cAbs(zeta({ re: 0.5, im: predGamma }));
+    const predZetaMag = criticalZetaMag(predGamma);
 
     const localHunt = huntZeros(Math.max(2, predGamma - 1.4), predGamma + 1.4);
     let verifiedGamma: number | null = null;
@@ -309,7 +316,7 @@ export function trainAndValidateZeroMlp(
         Math.abs(b.gamma - predGamma) < Math.abs(a.gamma - predGamma) ? b : a
       );
       verifiedGamma = closest.gamma;
-      verifiedZetaMag = cAbs(zeta({ re: 0.5, im: verifiedGamma }));
+      verifiedZetaMag = criticalZetaMag(verifiedGamma);
     }
 
     const passedVerification =
@@ -432,7 +439,7 @@ export function runIsolationForest(
     const neighborMin = Math.min(gPrev, gNext);
     const contrast = Math.log((neighborMin + 0.08) / (gCur + 0.08));
     const midT = 0.5 * (zeros[i].gamma + zeros[i + 1].gamma);
-    const midMag = cAbs(zeta({ re: 0.5, im: midT }));
+    const midMag = criticalZetaMag(midT);
     midZetaMags.push(midMag);
     rawFeatures.push([gCur, contrast, midMag]);
   }

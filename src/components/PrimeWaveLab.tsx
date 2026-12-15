@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Activity,
+  Box,
   AlertTriangle,
   AudioLines,
   Play,
@@ -17,6 +18,7 @@ import {
 } from '../math/explicitFormula';
 import { useZetaStore } from '../store/useZetaStore';
 import { getAdaptiveDpr } from '../utils/devicePerf';
+import { ScientificPlot3D, type SurfacePlot3DData } from './ScientificPlot3D';
 
 type PrimeViewMode = 'staircase' | 'error' | 'spectrum';
 
@@ -27,6 +29,7 @@ export function PrimeWaveLab() {
   const maxAvailableZeros = Math.max(1, zeros.length);
 
   const [viewMode, setViewMode] = useState<PrimeViewMode>('staircase');
+  const [dimMode, setDimMode] = useState<'2d' | '3d'>('2d');
   const [xMax, setXMax] = useState(80);
   const [zeroCount, setZeroCount] = useState(Math.min(45, maxAvailableZeros));
   const [lanczosSmoothing, setLanczosSmoothing] = useState(false);
@@ -124,10 +127,102 @@ export function PrimeWaveLab() {
 
   const primeCountUpToXMax = primeTables.pi[Math.min(primeTables.maxN, Math.floor(xMax))] ?? 0;
 
+  const surface3D = useMemo<SurfacePlot3DData | null>(() => {
+    if (dimMode !== '3d') return null;
+
+    if (viewMode === 'staircase') {
+      const maxK = Math.max(2, zeroCount);
+      const ySteps = Math.min(18, Math.max(4, maxK));
+      const ys: number[] = [];
+      for (let i = 0; i < ySteps; i++) {
+        ys.push(Math.max(1, Math.round(1 + (i / (ySteps - 1)) * (maxK - 1))));
+      }
+      let xs: number[] = [];
+      const zs: number[][] = [];
+      for (const kVal of ys) {
+        const res = computeExplicitWave(primeTables, zeros, {
+          xMin: 2.05,
+          xMax,
+          samples: 80,
+          zeroCount: kVal,
+          breakRhEnabled: false,
+          brokenZeroIndex: 0,
+          brokenSigma: 0.5,
+          lanczosSmoothing,
+        });
+        const sampled = res.points.filter((_, idx) => idx % 2 === 0);
+        if (xs.length === 0) xs = sampled.map((p) => p.x);
+        zs.push(sampled.map((p) => p.psiExplicitRH));
+      }
+      return {
+        kind: 'surface',
+        xs,
+        ys,
+        zs,
+        xLabel: 'Horizon x',
+        yLabel: 'Zero Harmonics K',
+        zLabel: 'Wave ψ_K(x)',
+        colorPalette: 'teal',
+      };
+    }
+
+    if (viewMode === 'error') {
+      const sigmas: number[] = [];
+      for (let i = 0; i <= 14; i++) sigmas.push(0.5 + (i / 14) * 0.44);
+      let xs: number[] = [];
+      const zs: number[][] = [];
+      for (const sig of sigmas) {
+        const res = computeExplicitWave(primeTables, zeros, {
+          xMin: 2.05,
+          xMax,
+          samples: 80,
+          zeroCount,
+          breakRhEnabled: sig > 0.505,
+          brokenZeroIndex,
+          brokenSigma: sig,
+          lanczosSmoothing,
+        });
+        const sampled = res.points.filter((_, idx) => idx % 2 === 0);
+        if (xs.length === 0) xs = sampled.map((p) => p.x);
+        zs.push(sampled.map((p) => (sig > 0.505 ? p.errBroken : p.errRH)));
+      }
+      return {
+        kind: 'surface',
+        xs,
+        ys: sigmas,
+        zs,
+        xLabel: 'Horizon x',
+        yLabel: 'Off-Line σ₁',
+        zLabel: 'Prime Error',
+        colorPalette: 'thermal',
+      };
+    }
+
+    const cutoffs = [80, 140, 220, 340, 480, 640, 820, 1000];
+    let xs: number[] = [];
+    const zs: number[][] = [];
+    for (const cap of cutoffs) {
+      const spec = computePrimeResonanceSpectrum(primeTables, spectrumRange.min, spectrumRange.max, 56, cap);
+      if (xs.length === 0) xs = spec.map((p) => p.omega);
+      zs.push(spec.map((p) => p.power));
+    }
+    return {
+      kind: 'surface',
+      xs,
+      ys: cutoffs,
+      zs,
+      xLabel: 'Frequency ω',
+      yLabel: 'Prime Cutoff X',
+      zLabel: 'Spectrum S(ω)',
+      colorPalette: 'viridis',
+    };
+  }, [dimMode, viewMode, primeTables, zeros, xMax, zeroCount, brokenZeroIndex, lanczosSmoothing, spectrumRange]);
+
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas) return;
 
+    if (dimMode !== '2d') return;
     const draw = () => {
       const ctx = canvas.getContext('2d');
       if (!ctx) return;
@@ -387,7 +482,7 @@ export function PrimeWaveLab() {
     const ro = new ResizeObserver(draw);
     ro.observe(canvas);
     return () => ro.disconnect();
-  }, [viewMode, explicitWave, spectrumPoints, zeros, xMax, breakRhEnabled]);
+  }, [dimMode, viewMode, explicitWave, spectrumPoints, zeros, xMax, breakRhEnabled]);
 
   const updateHover = (clientX: number, rect: DOMRect) => {
     const frac = Math.max(0, Math.min(1, (clientX - rect.left - 56) / Math.max(1, rect.width - 78)));
@@ -437,6 +532,27 @@ export function PrimeWaveLab() {
           </div>
 
           <div className="flex flex-wrap items-center gap-1.5">
+            <div className="inline-flex rounded-md border border-stone-200 bg-stone-100 p-0.5 text-xs">
+              <button
+                type="button"
+                onClick={() => setDimMode('2d')}
+                className={`px-2 py-1 rounded font-semibold transition-colors ${
+                  dimMode === '2d' ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-600 hover:text-slate-900'
+                }`}
+              >
+                2D
+              </button>
+              <button
+                type="button"
+                onClick={() => setDimMode('3d')}
+                className={`flex items-center gap-1 px-2 py-1 rounded font-semibold transition-colors ${
+                  dimMode === '3d' ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-600 hover:text-slate-900'
+                }`}
+              >
+                <Box className="h-3.5 w-3.5 text-emerald-600" />
+                3D
+              </button>
+            </div>
             <div className="inline-flex flex-wrap rounded-md border border-stone-200 bg-stone-100 p-0.5 text-xs">
               <button
                 type="button"
@@ -474,22 +590,26 @@ export function PrimeWaveLab() {
           </div>
         </div>
 
-        <div className="relative w-full h-[320px] sm:h-[410px] xl:h-[460px] p-2 bg-white">
-          <canvas
-            ref={canvasRef}
-            onMouseMove={(e) => updateHover(e.clientX, e.currentTarget.getBoundingClientRect())}
-            onTouchMove={(e) => {
-              if (e.touches[0]) updateHover(e.touches[0].clientX, e.currentTarget.getBoundingClientRect());
-            }}
-            onMouseLeave={() => setHoverInfo(null)}
-            className="w-full h-full block cursor-crosshair"
-          />
-          {hoverInfo && (
-            <div className="pointer-events-none absolute top-3.5 right-4 rounded bg-white/95 border border-stone-200 px-2.5 py-1 text-[11px] font-mono text-slate-800 shadow-xs">
-              {hoverInfo}
-            </div>
-          )}
-        </div>
+        {dimMode === '3d' && surface3D ? (
+          <ScientificPlot3D data={surface3D} heightClass="h-[320px] sm:h-[410px] xl:h-[460px]" />
+        ) : (
+          <div className="relative w-full h-[320px] sm:h-[410px] xl:h-[460px] p-2 bg-white">
+            <canvas
+              ref={canvasRef}
+              onMouseMove={(e) => updateHover(e.clientX, e.currentTarget.getBoundingClientRect())}
+              onTouchMove={(e) => {
+                if (e.touches[0]) updateHover(e.touches[0].clientX, e.currentTarget.getBoundingClientRect());
+              }}
+              onMouseLeave={() => setHoverInfo(null)}
+              className="w-full h-full block cursor-crosshair"
+            />
+            {hoverInfo && (
+              <div className="pointer-events-none absolute top-3.5 right-4 rounded bg-white/95 border border-stone-200 px-2.5 py-1 text-[11px] font-mono text-slate-800 shadow-xs">
+                {hoverInfo}
+              </div>
+            )}
+          </div>
+        )}
 
         <div className="px-4 py-2 border-t border-stone-100 bg-stone-50/70 flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-600">
           {viewMode === 'spectrum' ? (

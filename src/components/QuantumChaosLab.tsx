@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Activity,
   BarChart3,
+  Box,
   Dices,
   Layers,
   RefreshCw,
@@ -20,6 +21,7 @@ import {
 } from '../math/quantumChaos';
 import { useZetaStore } from '../store/useZetaStore';
 import { getAdaptiveDpr } from '../utils/devicePerf';
+import { ScientificPlot3D, type SurfacePlot3DData } from './ScientificPlot3D';
 
 type ChaosViewMode = 'spacing' | 'pair-correlation' | 'spectrum';
 
@@ -28,6 +30,7 @@ export function QuantumChaosLab() {
   const zeros = huntResult?.zeros ?? [];
 
   const [viewMode, setViewMode] = useState<ChaosViewMode>('spacing');
+  const [dimMode, setDimMode] = useState<'2d' | '3d'>('2d');
   const [matrixSize, setMatrixSize] = useState(28);
   const [sampleCount, setSampleCount] = useState(14);
   const [gueSeed, setGueSeed] = useState(137);
@@ -44,6 +47,96 @@ export function QuantumChaosLab() {
   const histBinsCount = hasRichRiemannSample ? 22 : 10;
 
   const riemannUnfolded = useMemo(() => unfoldRiemannZeros(zeros), [zeros]);
+
+  const surface3D = useMemo<SurfacePlot3DData | null>(() => {
+    if (dimMode !== '3d') return null;
+    const sizes = [10, 16, 22, 28, 34, 40];
+
+    if (viewMode === 'spacing') {
+      let xs: number[] = [];
+      const zs: number[][] = [];
+      for (const n of sizes) {
+        const ens = runGueEnsemble(n, 8, gueSeed + n);
+        const h = computeSpacingHistogram(ens.unfoldedSpacings, 3.2, 20);
+        if (xs.length === 0) xs = h.bins.map((b) => b.center);
+        zs.push(h.bins.map((b) => b.density));
+      }
+      return {
+        kind: 'surface',
+        xs,
+        ys: sizes,
+        zs,
+        xLabel: 'Spacing s',
+        yLabel: 'Matrix Size N',
+        zLabel: 'Density P(s)',
+        colorPalette: 'teal',
+        frontHighlightCurve: hasRichRiemannSample
+          ? computeSpacingHistogram(riemannUnfolded.spacings, 3.2, 20).bins.map((b) => ({
+              x: b.center,
+              z: b.density,
+            }))
+          : undefined,
+      };
+    }
+
+    if (viewMode === 'pair-correlation') {
+      let xs: number[] = [];
+      const zs: number[][] = [];
+      for (const n of sizes) {
+        const ens = runGueEnsemble(n, 8, gueSeed + n);
+        const r2 = computePairCorrelation(ens.unfoldedSequences, 3.0, 24);
+        if (xs.length === 0) xs = r2.map((b) => b.u);
+        zs.push(r2.map((b) => b.r2Observed));
+      }
+      return {
+        kind: 'surface',
+        xs,
+        ys: sizes,
+        zs,
+        xLabel: 'Separation u',
+        yLabel: 'Matrix Size N',
+        zLabel: 'Pair R₂(u)',
+        colorPalette: 'viridis',
+        frontHighlightCurve: hasRichRiemannSample
+          ? computePairCorrelation([riemannUnfolded.unfolded], 3.0, 24).map((b) => ({
+              x: b.u,
+              z: b.r2Observed,
+            }))
+          : undefined,
+      };
+    }
+
+    const binCount = 24;
+    const minL = -2.2;
+    const maxL = 2.2;
+    const dL = (maxL - minL) / binCount;
+    const xs = Array.from({ length: binCount }, (_, b) => minL + (b + 0.5) * dL);
+    const zs: number[][] = [];
+    for (const n of sizes) {
+      const ens = runGueEnsemble(n, 10, gueSeed + n);
+      const counts = new Float64Array(binCount);
+      for (const ev of ens.allEigenvalues) {
+        const idx = Math.floor((ev - minL) / dL);
+        if (idx >= 0 && idx < binCount) counts[idx] += 1;
+      }
+      zs.push(
+        Array.from({ length: binCount }, (_, b) =>
+          ens.allEigenvalues.length > 0 ? counts[b] / (ens.allEigenvalues.length * dL) : 0
+        )
+      );
+    }
+    return {
+      kind: 'surface',
+      xs,
+      ys: sizes,
+      zs,
+      xLabel: 'Eigenvalue λ',
+      yLabel: 'Matrix Size N',
+      zLabel: 'Density ρ(λ)',
+      colorPalette: 'teal',
+      frontHighlightCurve: xs.map((lam) => ({ x: lam, z: wignerSemicircleDensity(lam) })),
+    };
+  }, [dimMode, viewMode, gueSeed, hasRichRiemannSample, riemannUnfolded]);
   const gueStats = useMemo(
     () => runGueEnsemble(matrixSize, sampleCount, gueSeed),
     [matrixSize, sampleCount, gueSeed]
@@ -96,6 +189,7 @@ export function QuantumChaosLab() {
     const canvas = canvasRef.current;
     if (!canvas) return;
 
+    if (dimMode !== '2d') return;
     const draw = () => {
       const ctx = canvas.getContext('2d');
       if (!ctx) return;
@@ -427,6 +521,7 @@ export function QuantumChaosLab() {
     showGue,
     showPoisson,
     showTheory,
+    dimMode,
   ]);
 
   const updateHover = (clientX: number, rect: DOMRect) => {
@@ -498,7 +593,29 @@ export function QuantumChaosLab() {
             </p>
           </div>
 
-          <div className="inline-flex flex-wrap rounded-md border border-stone-200 bg-stone-100 p-0.5 text-xs">
+          <div className="flex flex-wrap items-center gap-1.5">
+            <div className="inline-flex rounded-md border border-stone-200 bg-stone-100 p-0.5 text-xs">
+              <button
+                type="button"
+                onClick={() => setDimMode('2d')}
+                className={`px-2 py-1 rounded font-semibold transition-colors ${
+                  dimMode === '2d' ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-600 hover:text-slate-900'
+                }`}
+              >
+                2D
+              </button>
+              <button
+                type="button"
+                onClick={() => setDimMode('3d')}
+                className={`flex items-center gap-1 px-2 py-1 rounded font-semibold transition-colors ${
+                  dimMode === '3d' ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-600 hover:text-slate-900'
+                }`}
+              >
+                <Box className="h-3.5 w-3.5 text-emerald-600" />
+                3D
+              </button>
+            </div>
+            <div className="inline-flex flex-wrap rounded-md border border-stone-200 bg-stone-100 p-0.5 text-xs">
             <button
               type="button"
               onClick={() => setViewMode('spacing')}
@@ -533,9 +650,13 @@ export function QuantumChaosLab() {
               <Layers className="h-3.5 w-3.5 text-amber-600" />
               Spectrum
             </button>
+            </div>
           </div>
         </div>
 
+        {dimMode === '3d' && surface3D ? (
+          <ScientificPlot3D data={surface3D} heightClass="h-[330px] sm:h-[410px] xl:h-[460px]" />
+        ) : (
         <div className="relative w-full h-[330px] sm:h-[410px] xl:h-[460px] p-2 bg-white">
           <canvas
             ref={canvasRef}
@@ -552,6 +673,7 @@ export function QuantumChaosLab() {
             </div>
           )}
         </div>
+        )}
 
         <div className="px-4 py-2 border-t border-stone-100 bg-stone-50/70 flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-600">
           <div className="flex flex-wrap items-center gap-4">

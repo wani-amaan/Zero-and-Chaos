@@ -65,4 +65,20 @@ console.log(
   )}, GUE=${km.gueMeanRatio.toFixed(3)}, Pois=${km.poissonMeanRatio.toFixed(3)}).`
 );
 
+// 4. High-altitude t ~ 50,000 stability check (ensures Hardy Z / Riemann-Siegel avoids Borwein/EM overflow)
+const highHunt = huntZeros(50000, 50150);
+assert.ok(highHunt.zeros.length >= 120, `Expected >= 120 zeros in [50000, 50150], got ${highHunt.zeros.length}`);
+const highMlp = trainAndValidateZeroMlp(highHunt.zeros, 100, 2025);
+assert.equal(
+  highMlp.verifiedCount,
+  highMlp.samples.length,
+  `Expected 100% high-t verification at t~50,000, got ${highMlp.verifiedCount}/${highMlp.samples.length}`
+);
+const highIso = runIsolationForest(highHunt.zeros, 64, 777);
+const maxMidMag = Math.max(...highIso.items.map((it) => it.midZetaMag));
+assert.ok(Number.isFinite(maxMidMag) && maxMidMag < 100, `Unexpected high-t midZetaMag overflow: ${maxMidMag}`);
+console.log(
+  `PASS 4: High-altitude [50000, 50150] (${highHunt.zeros.length} zeros): ${highMlp.verifiedCount}/${highMlp.samples.length} verified |zeta| < 5e-5, max mid |Z|=${maxMidMag.toFixed(2)}.`
+);
+
 console.log('\nALL CHECKPOINT 5 VERIFICATION CHECKS PASSED.');
