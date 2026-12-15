@@ -21,6 +21,7 @@ import {
 import { FRAGMENT_2D, VERTEX_2D } from '../math/zetaShader';
 import { generateComplexPlaneExplanation } from '../math/explanationEngine';
 import { useZetaStore } from '../store/useZetaStore';
+import { getAdaptiveDpr } from '../utils/devicePerf';
 import { ScientificNumber } from './ScientificNumber';
 import { ScientificExplanationSection } from './ScientificExplanationSection';
 
@@ -50,6 +51,11 @@ export function ZetaDomain2D() {
   const glStateRef = useRef<{
     gl: WebGL2RenderingContext;
     prog2D: WebGLProgram;
+    uSigmaRange: WebGLUniformLocation | null;
+    uTRange: WebGLUniformLocation | null;
+    uMagGain: WebGLUniformLocation | null;
+    uShowContours: WebGLUniformLocation | null;
+    uWeights: WebGLUniformLocation | null;
     quadVao: WebGLVertexArrayObject;
   } | null>(null);
 
@@ -72,6 +78,8 @@ export function ZetaDomain2D() {
   const [showGramLines, setShowGramLines] = useState(false);
   const [showControls, setShowControls] = useState(false);
   const [isFullscreen, setIsFullscreen] = useState(false);
+  const [isInteracting, setIsInteracting] = useState(false);
+  const rafTouchRef = useRef<number | null>(null);
 
   const [hoverInfo, setHoverInfo] = useState<{
     sigma: number;
@@ -141,7 +149,10 @@ export function ZetaDomain2D() {
       });
     };
     const onWinUp = () => {
-      if (dragRef.current?.active) dragRef.current.active = false;
+      if (dragRef.current?.active) {
+        dragRef.current.active = false;
+        setIsInteracting(false);
+      }
     };
     window.addEventListener('mousemove', onWinMove);
     window.addEventListener('mouseup', onWinUp);
@@ -185,7 +196,16 @@ export function ZetaDomain2D() {
     gl.enableVertexAttribArray(loc);
     gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
 
-    glStateRef.current = { gl, prog2D, quadVao };
+    glStateRef.current = {
+      gl,
+      prog2D,
+      uSigmaRange: gl.getUniformLocation(prog2D, 'u_sigmaRange'),
+      uTRange: gl.getUniformLocation(prog2D, 'u_tRange'),
+      uMagGain: gl.getUniformLocation(prog2D, 'u_magGain'),
+      uShowContours: gl.getUniformLocation(prog2D, 'u_showContours'),
+      uWeights: gl.getUniformLocation(prog2D, 'u_weights'),
+      quadVao,
+    };
 
     return () => {
       gl.deleteProgram(prog2D);
@@ -200,9 +220,9 @@ export function ZetaDomain2D() {
     if (!glCanvas || !overlay || !state) return;
 
     const renderFrame = () => {
-      const { gl, prog2D, quadVao } = state;
+      const { gl, prog2D, uSigmaRange, uTRange, uMagGain, uShowContours, uWeights, quadVao } = state;
       const rect = glCanvas.getBoundingClientRect();
-      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      const dpr = getAdaptiveDpr(isInteracting);
       const width = Math.max(300, Math.floor(rect.width * dpr));
       const height = Math.max(240, Math.floor(rect.height * dpr));
 
@@ -217,12 +237,12 @@ export function ZetaDomain2D() {
       gl.disable(gl.DEPTH_TEST);
       gl.useProgram(prog2D);
       gl.bindVertexArray(quadVao);
-      gl.uniform2f(gl.getUniformLocation(prog2D, 'u_sigmaRange'), viewport.sigmaMin, viewport.sigmaMax);
-      gl.uniform2f(gl.getUniformLocation(prog2D, 'u_tRange'), viewport.tMin, viewport.tMax);
-      gl.uniform1f(gl.getUniformLocation(prog2D, 'u_magGain'), magGain);
-      gl.uniform1i(gl.getUniformLocation(prog2D, 'u_showContours'), showContours ? 1 : 0);
+      gl.uniform2f(uSigmaRange, viewport.sigmaMin, viewport.sigmaMax);
+      gl.uniform2f(uTRange, viewport.tMin, viewport.tMax);
+      gl.uniform1f(uMagGain, magGain);
+      gl.uniform1i(uShowContours, showContours ? 1 : 0);
       const weights = borweinWeightsGpu.length >= 9 ? borweinWeightsGpu.slice(0, 9) : fallbackWeights;
-      gl.uniform1fv(gl.getUniformLocation(prog2D, 'u_weights'), weights);
+      gl.uniform1fv(uWeights, weights);
       gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
 
       const ctx = overlay.getContext('2d');
@@ -393,6 +413,7 @@ export function ZetaDomain2D() {
     fallbackWeights,
     huntResult,
     selectedZeroIndex,
+    isInteracting,
   ]);
 
   const zoomCenter = (factor: number) => {
@@ -409,6 +430,7 @@ export function ZetaDomain2D() {
   };
 
   const handleTouchStart2D = (e: React.TouchEvent<HTMLCanvasElement>) => {
+    setIsInteracting(true);
     const rect = e.currentTarget.getBoundingClientRect();
     if (e.touches.length === 1) {
       const t = e.touches[0];
@@ -442,32 +464,39 @@ export function ZetaDomain2D() {
     const tr = touchRef.current;
     const sv = tr.startVp;
     if (tr.mode === 'pan' && e.touches.length === 1) {
-      const t = e.touches[0];
-      const dx = t.clientX - tr.startX;
-      const dy = t.clientY - tr.startY;
-      const dSigma = -(dx / Math.max(1, tr.rectW)) * (sv.sigmaMax - sv.sigmaMin);
-      const dT = (dy / Math.max(1, tr.rectH)) * (sv.tMax - sv.tMin);
-      setViewport({
-        sigmaMin: Math.max(-10, Math.min(4, sv.sigmaMin + dSigma)),
-        sigmaMax: Math.max(-8, Math.min(6, sv.sigmaMax + dSigma)),
-        tMin: Math.max(-8, Math.min(100000, sv.tMin + dT)),
-        tMax: Math.max(-6, Math.min(100050, sv.tMax + dT)),
+      const cx = e.touches[0].clientX;
+      const cy = e.touches[0].clientY;
+      if (rafTouchRef.current !== null) cancelAnimationFrame(rafTouchRef.current);
+      rafTouchRef.current = requestAnimationFrame(() => {
+        const dx = cx - tr.startX;
+        const dy = cy - tr.startY;
+        const dSigma = -(dx / Math.max(1, tr.rectW)) * (sv.sigmaMax - sv.sigmaMin);
+        const dT = (dy / Math.max(1, tr.rectH)) * (sv.tMax - sv.tMin);
+        setViewport({
+          sigmaMin: Math.max(-10, Math.min(4, sv.sigmaMin + dSigma)),
+          sigmaMax: Math.max(-8, Math.min(6, sv.sigmaMax + dSigma)),
+          tMin: Math.max(-8, Math.min(100000, sv.tMin + dT)),
+          tMax: Math.max(-6, Math.min(100050, sv.tMax + dT)),
+        });
       });
     } else if (tr.mode === 'pinch' && e.touches.length >= 2) {
       const d = Math.hypot(
         e.touches[0].clientX - e.touches[1].clientX,
         e.touches[0].clientY - e.touches[1].clientY
       );
-      const factor = Math.max(0.25, Math.min(4.0, tr.startPinchDist / Math.max(10, d)));
-      const sMid = 0.5 * (sv.sigmaMin + sv.sigmaMax);
-      const tMid = 0.5 * (sv.tMin + sv.tMax);
-      const sHalf = Math.max(0.2, Math.min(4.5, 0.5 * (sv.sigmaMax - sv.sigmaMin) * factor));
-      const tHalf = Math.max(0.5, Math.min(60, 0.5 * (sv.tMax - sv.tMin) * factor));
-      setViewport({
-        sigmaMin: sMid - sHalf,
-        sigmaMax: sMid + sHalf,
-        tMin: Math.max(-8, tMid - tHalf),
-        tMax: Math.min(100050, tMid + tHalf),
+      if (rafTouchRef.current !== null) cancelAnimationFrame(rafTouchRef.current);
+      rafTouchRef.current = requestAnimationFrame(() => {
+        const factor = Math.max(0.25, Math.min(4.0, tr.startPinchDist / Math.max(10, d)));
+        const sMid = 0.5 * (sv.sigmaMin + sv.sigmaMax);
+        const tMid = 0.5 * (sv.tMin + sv.tMax);
+        const sHalf = Math.max(0.2, Math.min(4.5, 0.5 * (sv.sigmaMax - sv.sigmaMin) * factor));
+        const tHalf = Math.max(0.5, Math.min(60, 0.5 * (sv.tMax - sv.tMin) * factor));
+        setViewport({
+          sigmaMin: sMid - sHalf,
+          sigmaMax: sMid + sHalf,
+          tMin: Math.max(-8, tMid - tHalf),
+          tMax: Math.min(100050, tMid + tHalf),
+        });
       });
     }
   };
@@ -487,6 +516,7 @@ export function ZetaDomain2D() {
       };
     } else {
       touchRef.current.mode = 'none';
+      setIsInteracting(false);
     }
   };
 
@@ -730,10 +760,10 @@ export function ZetaDomain2D() {
       )}
 
       <div className="p-3.5 bg-stone-50/40 space-y-2.5">
-        <div className="grid grid-cols-[48px_1fr] gap-2">
+        <div className="grid grid-cols-[40px_1fr] sm:grid-cols-[48px_1fr] gap-2">
           <div
-            className={`flex flex-col justify-between items-end pr-1 py-1 text-[11px] font-mono text-slate-500 ${
-              isFullscreen ? 'h-[68vh]' : 'h-[420px]'
+            className={`flex flex-col justify-between items-end pr-1 py-1 text-[10px] sm:text-[11px] font-mono text-slate-500 ${
+              isFullscreen ? 'h-[68vh]' : 'h-[320px] sm:h-[390px] lg:h-[420px]'
             }`}
           >
             {tTicks.map((val, idx) => (
@@ -744,7 +774,7 @@ export function ZetaDomain2D() {
           <div
             ref={canvasBoxRef}
             className={`relative w-full ${
-              isFullscreen ? 'h-[68vh]' : 'h-[420px]'
+              isFullscreen ? 'h-[68vh]' : 'h-[320px] sm:h-[390px] lg:h-[420px]'
             } rounded-lg overflow-hidden border border-stone-300 bg-slate-100 select-none`}
           >
             <canvas ref={glCanvasRef} className="absolute inset-0 w-full h-full block" />
@@ -753,6 +783,7 @@ export function ZetaDomain2D() {
               onWheel={handleWheel}
               onClick={handleClick}
               onMouseDown={(e) => {
+                setIsInteracting(true);
                 const rect = e.currentTarget.getBoundingClientRect();
                 dragRef.current = {
                   active: true,

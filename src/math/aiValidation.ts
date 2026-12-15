@@ -116,17 +116,23 @@ export function trainAndValidateZeroMlp(
   const smoothHeights = zeros.map((_, i) => invertSmoothZeroHeight(baseCount + i));
   const deltas = zeros.map((z, i) => z.gamma - smoothHeights[i]);
   const tSpan = Math.max(1, zeros[zeros.length - 1].gamma - zeros[0].gamma);
+  const ln3 = Math.log(3);
 
-  // Build lag-causal feature rows starting from index 2
+  // Build lag-causal feature rows using preceding residuals + explicit-formula prime phase harmonics
   const rows: Array<{ x: number[]; y: number; seqIdx: number }> = [];
   for (let i = 2; i < zeros.length; i++) {
     const g = zeros[i].gamma;
+    const tPrev = zeros[i - 1].gamma;
     const pos = (g - zeros[0].gamma) / tSpan;
     const lnG = Math.log(g);
     rows.push({
       x: [
         deltas[i - 1],
         deltas[i - 2],
+        Math.sin(tPrev * Math.LN2),
+        Math.cos(tPrev * Math.LN2),
+        Math.sin(tPrev * ln3),
+        Math.cos(tPrev * ln3),
         Math.sin(lnG * 2),
         Math.cos(lnG * 2),
         Math.sin(pos * Math.PI * 2),
@@ -141,9 +147,9 @@ export function trainAndValidateZeroMlp(
   const trainRows = rows.slice(0, split);
   const testRows = rows.slice(split);
 
-  const inDim = 6;
-  const h1 = 12;
-  const h2 = 6;
+  const inDim = 10;
+  const h1 = 16;
+  const h2 = 8;
   const rng = createSeededRng(seed);
 
   const w1 = new Float64Array(h1 * inDim);
@@ -157,11 +163,10 @@ export function trainAndValidateZeroMlp(
   for (let i = 0; i < w2.length; i++) w2[i] = (rng() * 2 - 1) * 0.35;
   for (let i = 0; i < w3.length; i++) w3[i] = (rng() * 2 - 1) * 0.35;
 
-  // Adam state for combined parameter vector
   const totalParams = w1.length + b1.length + w2.length + b2.length + w3.length + 1;
   const mAdam = new Float64Array(totalParams);
   const vAdam = new Float64Array(totalParams);
-  const lr = 0.018;
+  const lr = 0.02;
   const beta1 = 0.9;
   const beta2 = 0.999;
 
@@ -198,7 +203,11 @@ export function trainAndValidateZeroMlp(
     };
   };
 
-  const lossHistory: MlpEpochLoss[] = [];
+  const initStats = evalRmse(trainRows);
+  const lossHistory: MlpEpochLoss[] = [
+    { epoch: 0, trainRmse: initStats.mlp, smoothRmse: initStats.smooth },
+  ];
+
   const totalEpochs = Math.max(20, Math.min(250, Math.floor(epochs)));
   const grads = new Float64Array(totalParams);
 
@@ -268,7 +277,7 @@ export function trainAndValidateZeroMlp(
     for (let i = 0; i < w3.length; i++) w3[i] = stepParam(w3[i]);
     b3 = stepParam(b3);
 
-    if (ep === 1 || ep % 5 === 0 || ep === totalEpochs) {
+    if (ep % 5 === 0 || ep === totalEpochs) {
       const stats = evalRmse(trainRows);
       lossHistory.push({
         epoch: ep,
@@ -280,7 +289,6 @@ export function trainAndValidateZeroMlp(
 
   const testMetrics = evalRmse(testRows);
 
-  // Verify up to 24 held-out predictions directly against Hardy Z(t) + Brent root-finding
   const stride = Math.max(1, Math.floor(testRows.length / 24));
   const samples: MlpPredictionSample[] = [];
   let verifiedCount = 0;
@@ -539,7 +547,6 @@ export function runChaosKMeans(zeros: HuntedZero[], seed = 515): ChaosKMeansResu
 
   const rawPoints: Array<Omit<ChaosFeaturePoint, 'clusterId'>> = [];
 
-  // 18 live GUE Hermitian matrix windows (N=26)
   for (let i = 0; i < 18; i++) {
     const { re, im } = generateGueMatrix(26, rng);
     const ev = jacobiHermitian(re, im, 26, false).eigenvalues;
@@ -549,13 +556,11 @@ export function runChaosKMeans(zeros: HuntedZero[], seed = 515): ChaosKMeansResu
     }
   }
 
-  // 18 uncorrelated Poisson windows
   for (let i = 0; i < 18; i++) {
     const pois = generatePoissonSpacings(24, rng);
     rawPoints.push(extractWindowFeatures(pois.spacings, `Pois-${i + 1}`, 'poisson'));
   }
 
-  // Sliding windows of unfolded Riemann zeros
   const riem = unfoldRiemannZeros(zeros);
   const winSize = Math.min(28, Math.max(8, Math.floor(riem.spacings.length / 6)));
   if (riem.spacings.length >= 8) {
@@ -588,7 +593,6 @@ export function runChaosKMeans(zeros: HuntedZero[], seed = 515): ChaosKMeansResu
 
   const zVecs = vecs.map((v) => v.map((val, d) => (val - means[d]) / stds[d]));
 
-  // K-Means++ initialization (k=2, fully unsupervised)
   const c0 = zVecs[0].slice();
   let farIdx = 0;
   let farDist = -1;

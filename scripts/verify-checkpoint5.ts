@@ -15,7 +15,10 @@ assert.ok(hunt.zeros.length >= 900, `Expected >= 900 zeros in [1000,2200], got $
 const mlp = trainAndValidateZeroMlp(hunt.zeros, 100, 2025);
 const firstLoss = mlp.lossHistory[0].trainRmse;
 const finalLoss = mlp.lossHistory[mlp.lossHistory.length - 1].trainRmse;
-assert.ok(finalLoss < firstLoss * 0.9, `Expected MLP loss to decrease (${firstLoss} -> ${finalLoss})`);
+assert.ok(
+  finalLoss < firstLoss * 0.85 && finalLoss < mlp.lossHistory[0].smoothRmse,
+  `Expected MLP loss to converge below smooth baseline (${firstLoss} -> ${finalLoss}, smooth=${mlp.lossHistory[0].smoothRmse})`
+);
 assert.ok(mlp.samples.length >= 16, 'Expected at least 16 held-out verification samples');
 assert.equal(
   mlp.verifiedCount,
@@ -23,9 +26,9 @@ assert.equal(
   `Expected all ML predictions to verify to |zeta| < 1e-8 (got ${mlp.verifiedCount}/${mlp.samples.length})`
 );
 console.log(
-  `PASS 1: Adam MLP converged (train RMSE ${firstLoss.toFixed(3)} -> ${finalLoss.toFixed(
+  `PASS 1: Adam MLP converged (epoch0 ${firstLoss.toFixed(3)} -> ${finalLoss.toFixed(
     3
-  )}, test ${mlp.testRmseMlp.toFixed(3)}), ${mlp.verifiedCount}/${mlp.samples.length} verified |zeta| < 1e-8.`
+  )}, smooth ${mlp.lossHistory[0].smoothRmse.toFixed(3)}), ${mlp.verifiedCount}/${mlp.samples.length} verified |zeta| < 1e-8.`
 );
 
 // 2. Isolation Forest spacing anomaly detection

@@ -13,6 +13,7 @@ import {
   trainAndValidateZeroMlp,
 } from '../math/aiValidation';
 import { useZetaStore } from '../store/useZetaStore';
+import { getAdaptiveDpr } from '../utils/devicePerf';
 
 type AiViewMode = 'mlp' | 'anomalies' | 'kmeans';
 
@@ -51,7 +52,7 @@ export function AILab() {
       const ctx = canvas.getContext('2d');
       if (!ctx) return;
       const rect = canvas.getBoundingClientRect();
-      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      const dpr = getAdaptiveDpr(false);
       const width = Math.max(300, Math.floor(rect.width * dpr));
       const height = Math.max(240, Math.floor(rect.height * dpr));
 
@@ -293,7 +294,7 @@ export function AILab() {
               </p>
             </div>
 
-            <div className="inline-flex rounded-md border border-stone-200 bg-stone-100 p-0.5 text-xs">
+            <div className="inline-flex flex-wrap rounded-md border border-stone-200 bg-stone-100 p-0.5 text-xs">
               <button
                 type="button"
                 onClick={() => setViewMode('mlp')}

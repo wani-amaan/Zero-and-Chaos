@@ -27,6 +27,7 @@ import {
 } from '../math/zetaShader';
 import { generate3DLandscapeExplanation } from '../math/explanationEngine';
 import { useZetaStore } from '../store/useZetaStore';
+import { getAdaptiveDpr, isTouchOrCompactDevice } from '../utils/devicePerf';
 import { ScientificNumber } from './ScientificNumber';
 import { ScientificExplanationSection } from './ScientificExplanationSection';
 
@@ -147,6 +148,11 @@ export function ZetaLandscape3D() {
   const glStateRef = useRef<{
     gl: WebGL2RenderingContext;
     prog3D: WebGLProgram;
+    uSigmaRange: WebGLUniformLocation | null;
+    uTRange: WebGLUniformLocation | null;
+    uHeightMode: WebGLUniformLocation | null;
+    uMvp: WebGLUniformLocation | null;
+    uWeights: WebGLUniformLocation | null;
     meshVao: WebGLVertexArrayObject;
     meshVbo: WebGLBuffer;
     meshEbo: WebGLBuffer;
@@ -154,6 +160,7 @@ export function ZetaLandscape3D() {
   } | null>(null);
 
   const mvpRef = useRef<Float32Array | null>(null);
+  const rafTouchRef = useRef<number | null>(null);
   const hoverGridCacheRef = useRef<{ key: string; pts: HoverSamplePt[] } | null>(null);
 
   const {
@@ -266,14 +273,15 @@ export function ZetaLandscape3D() {
 
   const adaptiveMesh = useMemo(() => {
     const zeroGammas = (huntResult?.zeros ?? []).map((z) => z.gamma);
+    const compact = isTouchOrCompactDevice();
     return buildAdaptiveSurfaceMesh(
       viewport.sigmaMin,
       viewport.sigmaMax,
       viewport.tMin,
       viewport.tMax,
       zeroGammas,
-      104,
-      120
+      compact ? 68 : 104,
+      compact ? 78 : 120
     );
   }, [viewport, huntResult?.zeros]);
 
@@ -313,7 +321,19 @@ export function ZetaLandscape3D() {
     const meshEbo = gl.createBuffer()!;
     gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, meshEbo);
 
-    glStateRef.current = { gl, prog3D, meshVao, meshVbo, meshEbo, meshIndexCount: 0 };
+    glStateRef.current = {
+      gl,
+      prog3D,
+      uSigmaRange: gl.getUniformLocation(prog3D, 'u_sigmaRange'),
+      uTRange: gl.getUniformLocation(prog3D, 'u_tRange'),
+      uHeightMode: gl.getUniformLocation(prog3D, 'u_heightMode'),
+      uMvp: gl.getUniformLocation(prog3D, 'u_mvp'),
+      uWeights: gl.getUniformLocation(prog3D, 'u_weights'),
+      meshVao,
+      meshVbo,
+      meshEbo,
+      meshIndexCount: 0,
+    };
 
     return () => {
       gl.deleteProgram(prog3D);
@@ -342,10 +362,10 @@ export function ZetaLandscape3D() {
     if (!glCanvas || !overlay || !state) return;
 
     const renderFrame = () => {
-      const { gl, prog3D, meshVao, meshIndexCount } = state;
+      const { gl, prog3D, uSigmaRange, uTRange, uHeightMode, uMvp, uWeights, meshVao, meshIndexCount } = state;
       if (meshIndexCount === 0) return;
       const rect = glCanvas.getBoundingClientRect();
-      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      const dpr = getAdaptiveDpr(isDragging);
       const width = Math.max(300, Math.floor(rect.width * dpr));
       const height = Math.max(240, Math.floor(rect.height * dpr));
 
@@ -368,12 +388,12 @@ export function ZetaLandscape3D() {
       const modeInt = scaleMode === 'raw-capped' ? 0 : scaleMode === 'asinh' ? 2 : 1;
       gl.useProgram(prog3D);
       gl.bindVertexArray(meshVao);
-      gl.uniform2f(gl.getUniformLocation(prog3D, 'u_sigmaRange'), viewport.sigmaMin, viewport.sigmaMax);
-      gl.uniform2f(gl.getUniformLocation(prog3D, 'u_tRange'), viewport.tMin, viewport.tMax);
-      gl.uniform1i(gl.getUniformLocation(prog3D, 'u_heightMode'), modeInt);
-      gl.uniformMatrix4fv(gl.getUniformLocation(prog3D, 'u_mvp'), false, mvp);
+      gl.uniform2f(uSigmaRange, viewport.sigmaMin, viewport.sigmaMax);
+      gl.uniform2f(uTRange, viewport.tMin, viewport.tMax);
+      gl.uniform1i(uHeightMode, modeInt);
+      gl.uniformMatrix4fv(uMvp, false, mvp);
       const weights = borweinWeightsGpu.length >= 9 ? borweinWeightsGpu.slice(0, 9) : fallbackWeights;
-      gl.uniform1fv(gl.getUniformLocation(prog3D, 'u_weights'), weights);
+      gl.uniform1fv(uWeights, weights);
       gl.drawElements(gl.TRIANGLES, meshIndexCount, gl.UNSIGNED_INT, 0);
 
       const ctx = overlay.getContext('2d');
@@ -542,6 +562,7 @@ export function ZetaLandscape3D() {
     fallbackWeights,
     huntResult,
     selectedZeroIndex,
+    isDragging,
   ]);
 
   const getLazyHoverGrid = (): HoverSamplePt[] => {
@@ -647,23 +668,30 @@ export function ZetaLandscape3D() {
   const handleTouchMove3D = (e: React.TouchEvent<HTMLCanvasElement>) => {
     const tr = touchRef.current;
     if (tr.mode === 'orbit' && e.touches.length === 1) {
-      const t = e.touches[0];
-      const dx = t.clientX - tr.startX;
-      const dy = t.clientY - tr.startY;
-      setOrbit({
-        ...tr.startOrbit,
-        yaw: tr.startOrbit.yaw - dx * 0.45,
-        pitch: Math.max(-85, Math.min(89, tr.startOrbit.pitch + dy * 0.35)),
+      const cx = e.touches[0].clientX;
+      const cy = e.touches[0].clientY;
+      if (rafTouchRef.current !== null) cancelAnimationFrame(rafTouchRef.current);
+      rafTouchRef.current = requestAnimationFrame(() => {
+        const dx = cx - tr.startX;
+        const dy = cy - tr.startY;
+        setOrbit({
+          ...tr.startOrbit,
+          yaw: tr.startOrbit.yaw - dx * 0.45,
+          pitch: Math.max(-85, Math.min(89, tr.startOrbit.pitch + dy * 0.35)),
+        });
       });
     } else if (tr.mode === 'pinch' && e.touches.length >= 2) {
       const d = Math.hypot(
         e.touches[0].clientX - e.touches[1].clientX,
         e.touches[0].clientY - e.touches[1].clientY
       );
-      const scale = tr.startPinchDist / Math.max(10, d);
-      setOrbit({
-        ...tr.startOrbit,
-        dist: Math.max(2.1, Math.min(7.8, tr.startOrbit.dist * scale)),
+      if (rafTouchRef.current !== null) cancelAnimationFrame(rafTouchRef.current);
+      rafTouchRef.current = requestAnimationFrame(() => {
+        const scale = tr.startPinchDist / Math.max(10, d);
+        setOrbit({
+          ...tr.startOrbit,
+          dist: Math.max(2.1, Math.min(7.8, tr.startOrbit.dist * scale)),
+        });
       });
     }
   };
@@ -875,7 +903,7 @@ export function ZetaLandscape3D() {
         <div
           ref={boxRef}
           className={`relative w-full ${
-            isFullscreen ? 'h-[72vh]' : 'h-[420px]'
+            isFullscreen ? 'h-[72vh]' : 'h-[320px] sm:h-[390px] lg:h-[420px]'
           } rounded-lg overflow-hidden border border-stone-300 bg-[#F9F8F5] select-none`}
         >
           <canvas ref={glCanvasRef} className="absolute inset-0 w-full h-full block" />
@@ -909,7 +937,7 @@ export function ZetaLandscape3D() {
             }`}
           />
 
-          <div className="pointer-events-none absolute top-3 left-3 px-2.5 py-1 rounded bg-white/90 border border-stone-200 text-[11px] text-slate-600">
+          <div className="hidden sm:block pointer-events-none absolute top-3 left-3 px-2.5 py-1 rounded bg-white/90 border border-stone-200 text-[11px] text-slate-600">
             Drag 360° orbit • <span className="font-mono">Shift+Drag</span> slide •{' '}
             <span className="font-mono">Ctrl+Scroll</span> zoom
           </div>
