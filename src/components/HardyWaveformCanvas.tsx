@@ -15,6 +15,10 @@ export function HardyWaveformCanvas() {
 
   const zeroHitsRef = useRef<Array<{ idx: number; x: number; y: number }>>([]);
 
+  const curveMin = hardyCurve.length >= 2 ? hardyCurve[0].t : tMin;
+  const curveMax = hardyCurve.length >= 2 ? hardyCurve[hardyCurve.length - 1].t : tMax;
+  const isWindowed = curveMin > tMin + 0.5 || curveMax < tMax - 0.5;
+
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas) return;
@@ -47,12 +51,12 @@ export function HardyWaveformCanvas() {
       const plotW = width - padLeft - padRight;
       const plotH = height - padTop - padBottom;
 
+      const span = Math.max(1e-6, curveMax - curveMin);
       const maxAbsZ = Math.max(2, ...hardyCurve.map((p) => Math.abs(p.z)));
-      const toX = (t: number) => padLeft + ((t - tMin) / (tMax - tMin)) * plotW;
+      const toX = (t: number) => padLeft + ((t - curveMin) / span) * plotW;
       const toY = (z: number) => padTop + plotH * 0.5 - (z / maxAbsZ) * (plotH * 0.44);
       const zeroY = toY(0);
 
-      // Subtle horizontal reference lines
       ctx.strokeStyle = '#F1F5F9';
       ctx.lineWidth = 1 * dpr;
       for (const frac of [-0.5, 0.5]) {
@@ -63,10 +67,10 @@ export function HardyWaveformCanvas() {
         ctx.stroke();
       }
 
-      // Highlight Gram anomalies & Gram point lines
       if (huntResult) {
         for (const anom of huntResult.anomalies) {
           if (anom.type === 'lehmer-pair') continue;
+          if (anom.gEnd < curveMin || anom.gStart > curveMax) continue;
           const x1 = Math.max(padLeft, toX(anom.gStart));
           const x2 = Math.min(padLeft + plotW, toX(anom.gEnd));
           if (x2 > x1) {
@@ -80,7 +84,7 @@ export function HardyWaveformCanvas() {
         ctx.strokeStyle = 'rgba(217, 119, 6, 0.35)';
         ctx.lineWidth = 1 * dpr;
         for (const gp of huntResult.gramPoints) {
-          if (gp.t < tMin || gp.t > tMax) continue;
+          if (gp.t < curveMin || gp.t > curveMax) continue;
           const gx = toX(gp.t);
           ctx.beginPath();
           ctx.moveTo(gx, padTop);
@@ -90,7 +94,6 @@ export function HardyWaveformCanvas() {
         ctx.restore();
       }
 
-      // Zero axis (Z = 0)
       ctx.strokeStyle = '#94A3B8';
       ctx.lineWidth = 1.2 * dpr;
       ctx.beginPath();
@@ -98,7 +101,6 @@ export function HardyWaveformCanvas() {
       ctx.lineTo(padLeft + plotW, zeroY);
       ctx.stroke();
 
-      // Area under Z(t)
       ctx.beginPath();
       ctx.moveTo(toX(hardyCurve[0].t), zeroY);
       for (const pt of hardyCurve) {
@@ -109,7 +111,6 @@ export function HardyWaveformCanvas() {
       ctx.fillStyle = 'rgba(37, 99, 235, 0.08)';
       ctx.fill();
 
-      // Actual sampled Hardy Z(t) polyline
       ctx.beginPath();
       hardyCurve.forEach((pt, i) => {
         const x = toX(pt.t);
@@ -121,10 +122,9 @@ export function HardyWaveformCanvas() {
       ctx.lineWidth = 1.8 * dpr;
       ctx.stroke();
 
-      // Exact Brent-refined zeros plotted at (gamma, 0)
       if (huntResult) {
         huntResult.zeros.forEach((z, idx) => {
-          if (z.gamma < tMin || z.gamma > tMax) return;
+          if (z.gamma < curveMin || z.gamma > curveMax) return;
           const zx = toX(z.gamma);
           const isSelected = selectedZeroIndex === idx;
           zeroHitsRef.current.push({ idx, x: zx / dpr, y: zeroY / dpr });
@@ -150,23 +150,20 @@ export function HardyWaveformCanvas() {
         });
       }
 
-      // Y-axis ticks & label
       ctx.fillStyle = '#64748B';
       ctx.font = `${10 * dpr}px "JetBrains Mono", monospace`;
       ctx.fillText(`+${maxAbsZ.toFixed(1)}`, 6 * dpr, padTop + 10 * dpr);
       ctx.fillText('0.0', 16 * dpr, zeroY + 3.5 * dpr);
       ctx.fillText(`-${maxAbsZ.toFixed(1)}`, 6 * dpr, padTop + plotH);
 
-      // X-axis t-ticks
       const xTickCount = 6;
       for (let i = 0; i <= xTickCount; i++) {
         const frac = i / xTickCount;
-        const tVal = tMin + frac * (tMax - tMin);
+        const tVal = curveMin + frac * span;
         const xPos = toX(tVal);
         ctx.fillText(tVal.toFixed(1), xPos - 14 * dpr, height - 10 * dpr);
       }
 
-      // Hover crosshair
       if (hoverPt) {
         ctx.save();
         ctx.strokeStyle = 'rgba(15, 23, 42, 0.25)';
@@ -183,7 +180,7 @@ export function HardyWaveformCanvas() {
     const ro = new ResizeObserver(draw);
     ro.observe(canvas);
     return () => ro.disconnect();
-  }, [hardyCurve, huntResult, tMin, tMax, selectedZeroIndex, hoverPt]);
+  }, [hardyCurve, huntResult, curveMin, curveMax, selectedZeroIndex, hoverPt]);
 
   const handleMouseMove = (e: React.MouseEvent<HTMLCanvasElement>) => {
     if (hardyCurve.length === 0) return;
@@ -221,7 +218,9 @@ export function HardyWaveformCanvas() {
             Hardy Z(t) Critical-Line Waveform
           </h2>
           <p className="text-xs text-slate-500">
-            Un-normalized linear vertical scale of <span className="font-mono text-slate-700">Z(t)</span> over <span className="font-mono text-slate-700">[{tMin.toFixed(1)}, {tMax.toFixed(1)}]</span>. Click any green dot to select that zero across all views.
+            Linear scale of <span className="font-mono text-slate-700">Z(t)</span> over{' '}
+            <span className="font-mono text-slate-700">[{curveMin.toFixed(1)}, {curveMax.toFixed(1)}]</span>
+            {isWindowed ? ` (windowed inside [${tMin.toFixed(0)}, ${tMax.toFixed(0)}])` : ''}. Click any dot to focus.
           </p>
         </div>
         {hoverPt && (

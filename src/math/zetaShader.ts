@@ -53,11 +53,19 @@ vec2 cLogGammaStirlingPos(vec2 z) {
   return st - shiftLog;
 }
 
+vec2 clogSinGPU(vec2 z) {
+  if (abs(z.y) <= 12.0) {
+    return clog(csin(z));
+  }
+  float absY = abs(z.y);
+  float ang = z.y > 0.0 ? atan(cos(z.x), sin(z.x)) : atan(-cos(z.x), sin(z.x));
+  return vec2(absY - 0.69314718056, ang);
+}
+
 vec2 cLogGammaGPU(vec2 z) {
   if (z.x < 0.5) {
     vec2 oneMinusZ = vec2(1.0 - z.x, -z.y);
-    vec2 sinPiZ = csin(vec2(PI * z.x, PI * z.y));
-    return vec2(LN_PI, 0.0) - clog(sinPiZ) - cLogGammaStirlingPos(oneMinusZ);
+    return vec2(LN_PI, 0.0) - clogSinGPU(vec2(PI * z.x, PI * z.y)) - cLogGammaStirlingPos(oneMinusZ);
   }
   return cLogGammaStirlingPos(z);
 }
@@ -140,9 +148,9 @@ vec2 evalZetaGPU(vec2 sIn, float weights[9]) {
     if (oneMinusS.y < 0.0) zRef.y = -zRef.y;
 
     vec2 logChi = vec2(s.x * log(2.0) + (s.x - 1.0) * LN_PI, s.y * (log(2.0) + LN_PI))
-                + cLogGammaGPU(oneMinusS);
-    vec2 chiPart = cmul(cexp(logChi), csin(vec2(0.5 * PI * s.x, 0.5 * PI * s.y)));
-    z = cmul(chiPart, zRef);
+                + cLogGammaGPU(oneMinusS)
+                + clogSinGPU(vec2(0.5 * PI * s.x, 0.5 * PI * s.y));
+    z = cmul(cexp(logChi), zRef);
   } else {
     z = evalZetaHalfPlaneGPU(s, weights);
   }

@@ -861,9 +861,12 @@ export function huntZeros(
       isLehmerPair = unfoldedSpacing < lehmerThreshold;
     }
 
+    const largeBatch = uniqueRoots.length > 120;
     const zResidual = Math.abs(hardyZ(r.gamma));
     const zetaResidual =
-      r.gamma <= 1500 ? cAbs(zetaEulerMaclaurin({ re: 0.5, im: r.gamma })) : zResidual;
+      r.gamma <= (largeBatch ? 400 : 1500)
+        ? cAbs(zetaEulerMaclaurin({ re: 0.5, im: r.gamma }))
+        : zResidual;
 
     const numericalMethod = r.gamma < 400 ? 'euler-maclaurin' : 'riemann-siegel-c0-c1';
 
@@ -883,7 +886,7 @@ export function huntZeros(
     let vortexVerified = false;
     let windingSamplingSufficient = false;
 
-    if (r.gamma <= 1500) {
+    if (!largeBatch && r.gamma <= 1500) {
       const dPrev = idx > 0 ? r.gamma - uniqueRoots[idx - 1].gamma : 1.0;
       const dNext = idx < uniqueRoots.length - 1 ? uniqueRoots[idx + 1].gamma - r.gamma : 1.0;
       const contourRadius = Math.min(0.015, Math.max(2e-4, 0.25 * Math.min(dPrev, dNext)));

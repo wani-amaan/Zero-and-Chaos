@@ -1,14 +1,16 @@
-import { useState } from 'react';
-import { AlertTriangle, CheckCircle2, Search, XCircle } from 'lucide-react';
-import { useZetaStore } from '../store/useZetaStore';
+import { useEffect, useState } from 'react';
+import { AlertTriangle, CheckCircle2, ChevronLeft, ChevronRight, Search, XCircle } from 'lucide-react';
+import { MAX_HUNT_HEIGHT, useZetaStore } from '../store/useZetaStore';
 import { ScientificNumber } from './ScientificNumber';
 
 const PRESETS = [
   { label: 'First [10–55]', min: 10, max: 55 },
   { label: 'Gram [270–310]', min: 270, max: 310 },
-  { label: 'High [1k–1035]', min: 1000, max: 1035 },
-  { label: '10k [10k–10025]', min: 10000, max: 10025 },
+  { label: 'Wide [10–2500]', min: 10, max: 2500 },
+  { label: '50k [50k–50035]', min: 50000, max: 50035 },
 ];
+
+const PAGE_SIZE = 100;
 
 export function AnomalyInspector() {
   const {
@@ -29,6 +31,26 @@ export function AnomalyInspector() {
   } = useZetaStore();
 
   const [sideTab, setSideTab] = useState<'zeros' | 'anomalies'>('zeros');
+  const [page, setPage] = useState(0);
+
+  const zeros = huntResult?.zeros ?? [];
+  const totalPages = Math.max(1, Math.ceil(zeros.length / PAGE_SIZE));
+
+  useEffect(() => {
+    setPage(0);
+  }, [huntResult]);
+
+  useEffect(() => {
+    if (selectedZeroIndex !== null) {
+      const targetPage = Math.floor(selectedZeroIndex / PAGE_SIZE);
+      if (targetPage !== page && targetPage < totalPages) {
+        setPage(targetPage);
+      }
+    }
+  }, [selectedZeroIndex, page, totalPages]);
+
+  const pageStart = page * PAGE_SIZE;
+  const visibleZeros = zeros.slice(pageStart, pageStart + PAGE_SIZE);
 
   const selectedZero =
     huntResult && selectedZeroIndex !== null ? huntResult.zeros[selectedZeroIndex] ?? null : null;
@@ -40,6 +62,9 @@ export function AnomalyInspector() {
           <h2 className="font-display text-base font-semibold text-slate-900 truncate">
             Zero Hunter
           </h2>
+          <span className="text-[10px] font-mono text-slate-400">
+            span≤10k • t≤100k
+          </span>
         </div>
 
         <div className="grid grid-cols-[1fr_1fr_84px] gap-2 text-xs">
@@ -49,7 +74,7 @@ export function AnomalyInspector() {
               type="number"
               value={tMin}
               min={0}
-              max={10498}
+              max={MAX_HUNT_HEIGHT - 2}
               onChange={(e) => setHuntRange(Number(e.target.value), tMax)}
               className="w-full px-2 py-1.5 rounded-md bg-white border border-stone-300 font-mono text-slate-900 focus:outline-none focus:border-blue-600"
             />
@@ -60,7 +85,7 @@ export function AnomalyInspector() {
               type="number"
               value={tMax}
               min={2}
-              max={10500}
+              max={MAX_HUNT_HEIGHT}
               onChange={(e) => setHuntRange(tMin, Number(e.target.value))}
               className="w-full px-2 py-1.5 rounded-md bg-white border border-stone-300 font-mono text-slate-900 focus:outline-none focus:border-blue-600"
             />
@@ -165,7 +190,7 @@ export function AnomalyInspector() {
               sideTab === 'zeros' ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-600 hover:text-slate-900'
             }`}
           >
-            Zeros ({huntResult ? huntResult.zeros.length : 0})
+            Zeros ({zeros.length.toLocaleString()})
           </button>
           <button
             type="button"
@@ -187,15 +212,40 @@ export function AnomalyInspector() {
         )}
       </div>
 
+      {sideTab === 'zeros' && totalPages > 1 && (
+        <div className="px-3.5 py-1.5 border-b border-stone-200 bg-white flex items-center justify-between text-[11px] font-mono text-slate-600">
+          <button
+            type="button"
+            onClick={() => setPage((p) => Math.max(0, p - 1))}
+            disabled={page === 0}
+            className="flex items-center gap-0.5 px-2 py-0.5 rounded border border-stone-200 hover:bg-stone-50 disabled:opacity-40"
+          >
+            <ChevronLeft className="h-3 w-3" /> Prev
+          </button>
+          <span>
+            {pageStart + 1}–{Math.min(zeros.length, pageStart + PAGE_SIZE)} / {zeros.length.toLocaleString()}
+          </span>
+          <button
+            type="button"
+            onClick={() => setPage((p) => Math.min(totalPages - 1, p + 1))}
+            disabled={page >= totalPages - 1}
+            className="flex items-center gap-0.5 px-2 py-0.5 rounded border border-stone-200 hover:bg-stone-50 disabled:opacity-40"
+          >
+            Next <ChevronRight className="h-3 w-3" />
+          </button>
+        </div>
+      )}
+
       <div className="flex-1 min-h-0 overflow-y-auto p-3" aria-label="Sidebar results">
         {sideTab === 'zeros' ? (
-          huntResult && huntResult.zeros.length === 0 ? (
+          huntResult && zeros.length === 0 ? (
             <div className="text-xs text-slate-500 py-8 text-center">
               No critical-line zeros inside [{huntResult.tMin}, {huntResult.tMax}].
             </div>
           ) : (
             <div className="space-y-1.5">
-              {huntResult?.zeros.map((z, idx) => {
+              {visibleZeros.map((z, localIdx) => {
+                const idx = pageStart + localIdx;
                 const active = selectedZeroIndex === idx;
                 return (
                   <button
@@ -231,7 +281,7 @@ export function AnomalyInspector() {
           </div>
         ) : (
           <div className="space-y-1.5">
-            {huntResult?.anomalies.map((a, i) => (
+            {huntResult?.anomalies.slice(0, 200).map((a, i) => (
               <button
                 key={`${a.type}-${a.k}-${i}`}
                 type="button"
