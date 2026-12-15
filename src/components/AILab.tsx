@@ -1,0 +1,543 @@
+import { useEffect, useMemo, useRef, useState } from 'react';
+import {
+  Brain,
+  CheckCircle2,
+  RefreshCw,
+  ScatterChart,
+  ShieldAlert,
+  Sliders,
+} from 'lucide-react';
+import {
+  runChaosKMeans,
+  runIsolationForest,
+  trainAndValidateZeroMlp,
+} from '../math/aiValidation';
+import { useZetaStore } from '../store/useZetaStore';
+
+type AiViewMode = 'mlp' | 'anomalies' | 'kmeans';
+
+export function AILab() {
+  const { huntResult, runHunt, isComputing } = useZetaStore();
+  const zeros = huntResult?.zeros ?? [];
+
+  const [viewMode, setViewMode] = useState<AiViewMode>('mlp');
+  const [epochs, setEpochs] = useState(100);
+  const [treeCount, setTreeCount] = useState(64);
+  const [seed, setSeed] = useState(2025);
+
+  const canvasRef = useRef<HTMLCanvasElement>(null);
+  const [hoverInfo, setHoverInfo] = useState<string | null>(null);
+
+  const mlpResult = useMemo(
+    () => trainAndValidateZeroMlp(zeros, epochs, seed),
+    [zeros, epochs, seed]
+  );
+
+  const isoResult = useMemo(
+    () => runIsolationForest(zeros, treeCount, seed + 17),
+    [zeros, treeCount, seed]
+  );
+
+  const kmeansResult = useMemo(
+    () => runChaosKMeans(zeros, seed + 41),
+    [zeros, seed]
+  );
+
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+
+    const draw = () => {
+      const ctx = canvas.getContext('2d');
+      if (!ctx) return;
+      const rect = canvas.getBoundingClientRect();
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      const width = Math.max(300, Math.floor(rect.width * dpr));
+      const height = Math.max(240, Math.floor(rect.height * dpr));
+
+      if (canvas.width !== width || canvas.height !== height) {
+        canvas.width = width;
+        canvas.height = height;
+      }
+
+      ctx.clearRect(0, 0, width, height);
+      ctx.fillStyle = '#FFFFFF';
+      ctx.fillRect(0, 0, width, height);
+
+      const padLeft = 52 * dpr;
+      const padRight = 22 * dpr;
+      const padTop = 22 * dpr;
+      const padBottom = 34 * dpr;
+      const plotW = width - padLeft - padRight;
+      const plotH = height - padTop - padBottom;
+
+      ctx.strokeStyle = '#F1F5F9';
+      ctx.lineWidth = 1 * dpr;
+      for (let i = 1; i <= 4; i++) {
+        const gy = padTop + (plotH * i) / 4;
+        ctx.beginPath();
+        ctx.moveTo(padLeft, gy);
+        ctx.lineTo(padLeft + plotW, gy);
+        ctx.stroke();
+      }
+
+      if (viewMode === 'mlp') {
+        const hist = mlpResult.lossHistory;
+        if (hist.length < 2) {
+          ctx.fillStyle = '#64748B';
+          ctx.font = `${12 * dpr}px "Inter", sans-serif`;
+          ctx.fillText('Hunt at least 12 zeros to train and validate the MLP.', padLeft, padTop + 30 * dpr);
+          return;
+        }
+
+        const maxEp = hist[hist.length - 1].epoch;
+        let maxLoss = 0.25;
+        for (const h of hist) maxLoss = Math.max(maxLoss, h.trainRmse, h.smoothRmse);
+        maxLoss *= 1.1;
+
+        const toX = (ep: number) => padLeft + (ep / Math.max(1, maxEp)) * plotW;
+        const toY = (v: number) => padTop + plotH - (v / maxLoss) * plotH;
+
+        ctx.save();
+        ctx.setLineDash([5 * dpr, 4 * dpr]);
+        ctx.strokeStyle = '#94A3B8';
+        ctx.lineWidth = 1.6 * dpr;
+        ctx.beginPath();
+        ctx.moveTo(toX(hist[0].epoch), toY(hist[0].smoothRmse));
+        ctx.lineTo(toX(maxEp), toY(hist[hist.length - 1].smoothRmse));
+        ctx.stroke();
+        ctx.restore();
+
+        ctx.strokeStyle = '#2563EB';
+        ctx.lineWidth = 2.2 * dpr;
+        ctx.beginPath();
+        hist.forEach((h, idx) => {
+          const px = toX(h.epoch);
+          const py = toY(h.trainRmse);
+          if (idx === 0) ctx.moveTo(px, py);
+          else ctx.lineTo(px, py);
+        });
+        ctx.stroke();
+
+        ctx.fillStyle = '#64748B';
+        ctx.font = `${10 * dpr}px "JetBrains Mono", monospace`;
+        ctx.fillText(maxLoss.toFixed(2), 8 * dpr, padTop + 10 * dpr);
+        ctx.fillText('0.00', 10 * dpr, padTop + plotH);
+        for (let i = 0; i <= 4; i++) {
+          const epVal = Math.round((maxEp * i) / 4);
+          ctx.fillText(`ep=${epVal}`, toX(epVal) - 14 * dpr, height - 10 * dpr);
+        }
+        return;
+      }
+
+      if (viewMode === 'anomalies') {
+        const items = isoResult.items;
+        if (items.length === 0) return;
+
+        const minG = items[0].gammaLeft;
+        const maxG = Math.max(minG + 1, items[items.length - 1].gammaRight);
+        const toX = (g: number) => padLeft + ((g - minG) / (maxG - minG)) * plotW;
+        const toY = (s: number) => padTop + plotH - (Math.min(1, s) / 1.0) * plotH;
+
+        ctx.save();
+        ctx.setLineDash([5 * dpr, 4 * dpr]);
+        ctx.strokeStyle = '#D97706';
+        ctx.lineWidth = 1.4 * dpr;
+        ctx.beginPath();
+        ctx.moveTo(padLeft, toY(isoResult.threshold));
+        ctx.lineTo(padLeft + plotW, toY(isoResult.threshold));
+        ctx.stroke();
+        ctx.restore();
+
+        for (const item of items) {
+          const px = toX(0.5 * (item.gammaLeft + item.gammaRight));
+          const py = toY(item.anomalyScore);
+          ctx.fillStyle = item.isFlagged
+            ? item.kind === 'compressed-pair'
+              ? '#E11D48'
+              : '#D97706'
+            : 'rgba(15, 23, 42, 0.35)';
+          ctx.beginPath();
+          ctx.arc(px, py, (item.isFlagged ? 4.2 : 2.3) * dpr, 0, Math.PI * 2);
+          ctx.fill();
+        }
+
+        ctx.fillStyle = '#64748B';
+        ctx.font = `${10 * dpr}px "JetBrains Mono", monospace`;
+        ctx.fillText('1.00', 10 * dpr, padTop + 10 * dpr);
+        ctx.fillText(isoResult.threshold.toFixed(2), 10 * dpr, toY(isoResult.threshold) + 3 * dpr);
+        ctx.fillText('0.00', 10 * dpr, padTop + plotH);
+        for (let i = 0; i <= 4; i++) {
+          const gVal = minG + ((maxG - minG) * i) / 4;
+          ctx.fillText(`t=${gVal.toFixed(0)}`, toX(gVal) - 16 * dpr, height - 10 * dpr);
+        }
+        return;
+      }
+
+      // K-Means 2D feature scatter: x = meanRatio (<r̃>), y = spacingStd (σ_s)
+      const pts = kmeansResult.points;
+      const minX = 0.25;
+      const maxX = 0.72;
+      const minY = 0.22;
+      const maxY = 1.25;
+      const toX = (r: number) => padLeft + ((r - minX) / (maxX - minX)) * plotW;
+      const toY = (std: number) => padTop + plotH - ((std - minY) / (maxY - minY)) * plotH;
+
+      // Theoretical reference crosshairs for GUE (<r̃>≈0.603) and Poisson (<r̃>≈0.386)
+      ctx.save();
+      ctx.setLineDash([4 * dpr, 4 * dpr]);
+      ctx.strokeStyle = 'rgba(13, 148, 136, 0.45)';
+      ctx.beginPath();
+      ctx.moveTo(toX(0.603), padTop);
+      ctx.lineTo(toX(0.603), padTop + plotH);
+      ctx.stroke();
+      ctx.strokeStyle = 'rgba(225, 29, 72, 0.45)';
+      ctx.beginPath();
+      ctx.moveTo(toX(0.386), padTop);
+      ctx.lineTo(toX(0.386), padTop + plotH);
+      ctx.stroke();
+      ctx.restore();
+
+      for (const p of pts) {
+        const px = toX(Math.max(minX, Math.min(maxX, p.meanRatio)));
+        const py = toY(Math.max(minY, Math.min(maxY, p.spacingStd)));
+
+        if (p.source === 'poisson') {
+          ctx.fillStyle = 'rgba(225, 29, 72, 0.75)';
+          ctx.fillRect(px - 3.5 * dpr, py - 3.5 * dpr, 7 * dpr, 7 * dpr);
+        } else if (p.source === 'gue') {
+          ctx.fillStyle = 'rgba(13, 148, 136, 0.78)';
+          ctx.beginPath();
+          ctx.arc(px, py, 4.2 * dpr, 0, Math.PI * 2);
+          ctx.fill();
+        } else {
+          ctx.fillStyle = '#0F172A';
+          ctx.strokeStyle = '#F59E0B';
+          ctx.lineWidth = 1.6 * dpr;
+          ctx.beginPath();
+          ctx.moveTo(px, py - 5.5 * dpr);
+          ctx.lineTo(px + 5.5 * dpr, py);
+          ctx.lineTo(px, py + 5.5 * dpr);
+          ctx.lineTo(px - 5.5 * dpr, py);
+          ctx.closePath();
+          ctx.fill();
+          ctx.stroke();
+        }
+      }
+
+      ctx.fillStyle = '#64748B';
+      ctx.font = `${10 * dpr}px "JetBrains Mono", monospace`;
+      ctx.fillText(`σ=${maxY.toFixed(1)}`, 6 * dpr, padTop + 10 * dpr);
+      ctx.fillText(`σ=${minY.toFixed(1)}`, 6 * dpr, padTop + plotH);
+      for (const rv of [0.3, 0.39, 0.5, 0.6, 0.7]) {
+        ctx.fillText(`r̃=${rv.toFixed(2)}`, toX(rv) - 18 * dpr, height - 10 * dpr);
+      }
+    };
+
+    draw();
+    const ro = new ResizeObserver(draw);
+    ro.observe(canvas);
+    return () => ro.disconnect();
+  }, [viewMode, mlpResult, isoResult, kmeansResult]);
+
+  const updateHover = (clientX: number, rect: DOMRect) => {
+    const frac = Math.max(0, Math.min(1, (clientX - rect.left - 52) / Math.max(1, rect.width - 74)));
+
+    if (viewMode === 'mlp' && mlpResult.lossHistory.length > 0) {
+      const idx = Math.min(
+        mlpResult.lossHistory.length - 1,
+        Math.round(frac * (mlpResult.lossHistory.length - 1))
+      );
+      const h = mlpResult.lossHistory[idx];
+      setHoverInfo(
+        `Epoch ${h.epoch} • Train RMSE=${h.trainRmse.toFixed(3)} vs Smooth=${h.smoothRmse.toFixed(3)}`
+      );
+      return;
+    }
+
+    if (viewMode === 'anomalies' && isoResult.items.length > 0) {
+      const idx = Math.min(isoResult.items.length - 1, Math.round(frac * (isoResult.items.length - 1)));
+      const it = isoResult.items[idx];
+      setHoverInfo(
+        `[${it.gammaLeft.toFixed(2)}, ${it.gammaRight.toFixed(2)}] • s=${it.unfoldedGap.toFixed(2)} • Score=${it.anomalyScore.toFixed(2)} (${it.kind})`
+      );
+      return;
+    }
+
+    if (viewMode === 'kmeans') {
+      setHoverInfo(
+        `⟨r̃⟩ ζ=${kmeansResult.riemannMeanRatio.toFixed(3)} • GUE=${kmeansResult.gueMeanRatio.toFixed(3)} • Pois=${kmeansResult.poissonMeanRatio.toFixed(3)}`
+      );
+    }
+  };
+
+  return (
+    <div className="grid grid-cols-1 xl:grid-cols-[minmax(0,1fr)_340px] gap-4 items-start">
+      <div className="space-y-4 min-w-0">
+        <section className="rounded-lg border border-stone-200 bg-white overflow-hidden flex flex-col">
+          <div className="px-4 py-3 border-b border-stone-200 flex flex-wrap items-center justify-between gap-2 bg-stone-50/70">
+            <div>
+              <h2 className="font-display text-lg font-semibold text-slate-900">
+                {viewMode === 'mlp'
+                  ? 'Residual MLP Training & Mathematical Zero Verification'
+                  : viewMode === 'anomalies'
+                  ? 'Isolation Forest Spectral Spacing Anomalies'
+                  : 'Unsupervised K-Means Quantum Chaos Classification'}
+              </h2>
+              <p className="text-xs text-slate-500">
+                {viewMode === 'mlp'
+                  ? `Trained on ${mlpResult.trainCount} zeros, tested on ${mlpResult.testCount} held-out zeros & cross-checked against Hardy Z(t).`
+                  : viewMode === 'anomalies'
+                  ? `Scored ${isoResult.items.length} consecutive spacings across ${treeCount} random isolation trees (${isoResult.flaggedCount} outliers flagged).`
+                  : `Clustered ${kmeansResult.points.length} spectral windows by spacing ratio ⟨r̃⟩ & variance (unsupervised purity ${(kmeansResult.clusterPurity * 100).toFixed(0)}%).`}
+              </p>
+            </div>
+
+            <div className="inline-flex rounded-md border border-stone-200 bg-stone-100 p-0.5 text-xs">
+              <button
+                type="button"
+                onClick={() => setViewMode('mlp')}
+                className={`flex items-center gap-1 px-2.5 py-1 rounded font-semibold transition-colors ${
+                  viewMode === 'mlp' ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-600 hover:text-slate-900'
+                }`}
+              >
+                <Brain className="h-3.5 w-3.5 text-blue-600" />
+                MLP Predictor
+              </button>
+              <button
+                type="button"
+                onClick={() => setViewMode('anomalies')}
+                className={`flex items-center gap-1 px-2.5 py-1 rounded font-semibold transition-colors ${
+                  viewMode === 'anomalies'
+                    ? 'bg-white text-slate-900 shadow-xs'
+                    : 'text-slate-600 hover:text-slate-900'
+                }`}
+              >
+                <ShieldAlert className="h-3.5 w-3.5 text-rose-600" />
+                Anomaly Forest
+              </button>
+              <button
+                type="button"
+                onClick={() => setViewMode('kmeans')}
+                className={`flex items-center gap-1 px-2.5 py-1 rounded font-semibold transition-colors ${
+                  viewMode === 'kmeans' ? 'bg-white text-slate-900 shadow-xs' : 'text-slate-600 hover:text-slate-900'
+                }`}
+              >
+                <ScatterChart className="h-3.5 w-3.5 text-teal-600" />
+                Chaos K-Means
+              </button>
+            </div>
+          </div>
+
+          <div className="relative w-full h-[310px] sm:h-[360px] p-2 bg-white">
+            <canvas
+              ref={canvasRef}
+              onMouseMove={(e) => updateHover(e.clientX, e.currentTarget.getBoundingClientRect())}
+              onTouchMove={(e) => {
+                if (e.touches[0]) updateHover(e.touches[0].clientX, e.currentTarget.getBoundingClientRect());
+              }}
+              onMouseLeave={() => setHoverInfo(null)}
+              className="w-full h-full block cursor-crosshair"
+            />
+            {hoverInfo && (
+              <div className="pointer-events-none absolute top-3.5 right-4 rounded bg-white/95 border border-stone-200 px-2.5 py-1 text-[11px] font-mono text-slate-800 shadow-xs">
+                {hoverInfo}
+              </div>
+            )}
+          </div>
+
+          <div className="px-4 py-2 border-t border-stone-100 bg-stone-50/70 flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-600">
+            {viewMode === 'mlp' ? (
+              <div className="flex flex-wrap items-center gap-4">
+                <span className="flex items-center gap-1.5">
+                  <span className="inline-block h-0.5 w-4 bg-blue-600" /> Adam MLP Train RMSE
+                </span>
+                <span className="flex items-center gap-1.5">
+                  <span className="inline-block h-0.5 w-4 border-t border-dashed border-slate-400" /> Smooth Asymptotic RMSE
+                </span>
+              </div>
+            ) : viewMode === 'anomalies' ? (
+              <div className="flex flex-wrap items-center gap-4">
+                <span className="flex items-center gap-1.5">
+                  <span className="inline-block h-2.5 w-2.5 rounded-full bg-rose-600" /> Compressed Pair
+                </span>
+                <span className="flex items-center gap-1.5">
+                  <span className="inline-block h-2.5 w-2.5 rounded-full bg-amber-600" /> Wide Void / Threshold (0.60)
+                </span>
+              </div>
+            ) : (
+              <div className="flex flex-wrap items-center gap-4">
+                <span className="flex items-center gap-1.5">
+                  <span className="inline-block h-2.5 w-2.5 rotate-45 bg-slate-900 border border-amber-500" /> Riemann Zeros
+                </span>
+                <span className="flex items-center gap-1.5">
+                  <span className="inline-block h-2.5 w-2.5 rounded-full bg-teal-600" /> GUE Matrices
+                </span>
+                <span className="flex items-center gap-1.5">
+                  <span className="inline-block h-2.5 w-2.5 rounded-xs bg-rose-600" /> Poisson
+                </span>
+              </div>
+            )}
+            <span className="font-mono text-slate-500">
+              {viewMode === 'mlp'
+                ? `Test RMSE: ${mlpResult.testRmseMlp.toFixed(3)} (Smooth: ${mlpResult.testRmseSmooth.toFixed(3)})`
+                : viewMode === 'anomalies'
+                ? `${isoResult.flaggedCount} flagged / ${isoResult.items.length} gaps`
+                : `Zeta → GUE cluster: ${kmeansResult.riemannAssignedGuePct.toFixed(0)}%`}
+            </span>
+          </div>
+        </section>
+
+        {viewMode === 'mlp' && mlpResult.samples.length > 0 && (
+          <section className="rounded-lg border border-stone-200 bg-white overflow-hidden">
+            <div className="px-4 py-2.5 border-b border-stone-200 bg-stone-50/70 flex items-center justify-between">
+              <h3 className="font-display text-sm font-semibold text-slate-900 flex items-center gap-1.5">
+                <CheckCircle2 className="h-4 w-4 text-emerald-600" />
+                Held-Out ML Predictions vs. Exact Hardy Z(t) + Brent Verification
+              </h3>
+              <span className="text-[11px] font-mono text-emerald-700">
+                {mlpResult.verifiedCount}/{mlpResult.samples.length} verified |Z| &lt; 10⁻⁸
+              </span>
+            </div>
+            <div className="overflow-x-auto">
+              <table className="w-full text-left font-mono text-[11px]">
+                <thead className="bg-stone-50 text-slate-500 border-b border-stone-200">
+                  <tr>
+                    <th className="px-3 py-1.5">#Zero</th>
+                    <th className="px-3 py-1.5">ML Guess γ̂</th>
+                    <th className="px-3 py-1.5">|ζ(½+iγ̂)|</th>
+                    <th className="px-3 py-1.5">Brent Verified γ</th>
+                    <th className="px-3 py-1.5">|ζ(½+iγ)|</th>
+                    <th className="px-3 py-1.5">ML Err</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-stone-100">
+                  {mlpResult.samples.slice(0, 8).map((s) => (
+                    <tr key={s.seqIndex} className="hover:bg-stone-50">
+                      <td className="px-3 py-1.5 text-slate-700">#{s.seqIndex}</td>
+                      <td className="px-3 py-1.5 text-blue-700">{s.predGamma.toFixed(5)}</td>
+                      <td className="px-3 py-1.5 text-amber-700">{s.predZetaMag.toExponential(2)}</td>
+                      <td className="px-3 py-1.5 font-semibold text-slate-900">
+                        {s.verifiedGamma !== null ? s.verifiedGamma.toFixed(8) : '—'}
+                      </td>
+                      <td className="px-3 py-1.5 text-emerald-700">
+                        {s.verifiedZetaMag !== null ? s.verifiedZetaMag.toExponential(1) : '—'}
+                      </td>
+                      <td className="px-3 py-1.5 text-slate-600">{s.predError.toFixed(4)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </section>
+        )}
+      </div>
+
+      <aside className="rounded-lg border border-stone-200 bg-white flex flex-col min-w-0 overflow-hidden">
+        <div className="p-3.5 border-b border-stone-200 bg-stone-50/70 space-y-2">
+          <div className="flex items-center justify-between gap-2">
+            <h3 className="font-display text-base font-semibold text-slate-900 flex items-center gap-1.5">
+              <Sliders className="h-4 w-4 text-blue-600" />
+              AI &amp; Validation Controls
+            </h3>
+            <span className="text-[11px] font-mono text-slate-500">{zeros.length} zeros</span>
+          </div>
+
+          {zeros.length < 180 && (
+            <button
+              type="button"
+              disabled={isComputing}
+              onClick={() => runHunt(10, 600)}
+              className="w-full py-1.5 px-2.5 rounded-md bg-blue-600 hover:bg-blue-700 disabled:opacity-50 text-white text-xs font-semibold transition-colors"
+            >
+              {isComputing ? 'Hunting Zeros…' : 'Hunt [10–600] (~360 zeros) for Training'}
+            </button>
+          )}
+          <button
+            type="button"
+            disabled={isComputing}
+            onClick={() => runHunt(1000, 2200)}
+            className="w-full py-1.5 px-2.5 rounded-md bg-stone-100 hover:bg-stone-200 disabled:opacity-50 text-slate-800 border border-stone-200 text-[11px] font-semibold transition-colors"
+          >
+            {isComputing ? 'Computing…' : 'High-Altitude Hunt [1000–2200] (~1,020 zeros)'}
+          </button>
+        </div>
+
+        <div className="p-3.5 space-y-4 text-xs">
+          <label className="block space-y-1.5">
+            <div className="flex justify-between font-medium text-slate-700">
+              <span>MLP Training Epochs (Adam)</span>
+              <span className="font-mono text-slate-900">{epochs}</span>
+            </div>
+            <input
+              type="range"
+              min={40}
+              max={200}
+              step={20}
+              value={epochs}
+              onChange={(e) => setEpochs(Number(e.target.value))}
+              className="w-full accent-blue-600"
+            />
+          </label>
+
+          <label className="block space-y-1.5">
+            <div className="flex justify-between font-medium text-slate-700">
+              <span>Isolation Forest Trees</span>
+              <span className="font-mono text-slate-900">{treeCount}</span>
+            </div>
+            <input
+              type="range"
+              min={24}
+              max={112}
+              step={8}
+              value={treeCount}
+              onChange={(e) => setTreeCount(Number(e.target.value))}
+              className="w-full accent-rose-600"
+            />
+          </label>
+
+          <button
+            type="button"
+            onClick={() => setSeed((s) => s + 31)}
+            className="w-full py-1.5 px-3 rounded-md bg-slate-900 hover:bg-slate-800 text-white font-semibold flex items-center justify-center gap-1.5 transition-colors"
+          >
+            <RefreshCw className="h-3.5 w-3.5" />
+            Retrain &amp; Re-Verify ({(mlpResult.computeMs + isoResult.computeMs + kmeansResult.computeMs).toFixed(0)} ms)
+          </button>
+
+          <div className="rounded-md border border-stone-200 bg-stone-50 p-2.5 space-y-1 text-[11px] font-mono">
+            <div className="flex justify-between text-slate-700">
+              <span>MLP / Smooth RMSE:</span>
+              <span className="text-blue-700 font-semibold">
+                {mlpResult.testRmseMlp.toFixed(3)} / {mlpResult.testRmseSmooth.toFixed(3)}
+              </span>
+            </div>
+            <div className="flex justify-between text-slate-700">
+              <span>Brent Verified Zeros:</span>
+              <span className="text-emerald-700 font-semibold">
+                {mlpResult.verifiedCount}/{mlpResult.samples.length}
+              </span>
+            </div>
+            <div className="flex justify-between text-slate-700">
+              <span>Zeta ⟨r̃⟩ / GUE / Pois:</span>
+              <span>
+                {kmeansResult.riemannMeanRatio.toFixed(2)} / {kmeansResult.gueMeanRatio.toFixed(2)} /{' '}
+                {kmeansResult.poissonMeanRatio.toFixed(2)}
+              </span>
+            </div>
+          </div>
+
+          <div className="rounded-md border border-stone-200 bg-stone-50/70 p-2.5 text-[11px] text-slate-600 leading-relaxed space-y-1">
+            <div className="font-semibold text-slate-800">ML Proposal vs. Mathematical Proof</div>
+            <p>
+              <strong>Empirical ML:</strong> The MLP, Isolation Forest, and K-Means learn statistical structure directly from hunted zeros and GUE matrices.
+            </p>
+            <p>
+              <strong>Strict Verification:</strong> An ML height γ̂ is never accepted as a zero until Hardy Z(t) sign change + Brent root-finding drives |ζ(½+iγ)| &lt; 10⁻⁸.
+            </p>
+          </div>
+        </div>
+      </aside>
+    </div>
+  );
+}

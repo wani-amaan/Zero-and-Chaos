@@ -1,4 +1,5 @@
 import { useEffect } from 'react';
+import { AILab } from './components/AILab';
 import { AnomalyInspector } from './components/AnomalyInspector';
 import { FormulaHeader } from './components/FormulaHeader';
 import { HardyWaveformCanvas } from './components/HardyWaveformCanvas';
@@ -39,26 +40,7 @@ export default function App() {
 
         {activeTab === 'quantum-chaos' && <QuantumChaosLab />}
 
-        {activeTab === 'ai-lab' && (
-          <section className="rounded-lg border border-stone-200 bg-white overflow-hidden">
-            <div className="px-4 py-3 border-b border-stone-200 flex flex-wrap items-center justify-between gap-2 bg-stone-50/70">
-              <div>
-                <h2 className="font-display text-lg font-semibold text-slate-900">
-                  AI Intelligence &amp; Validation Laboratory
-                </h2>
-                <p className="text-xs text-slate-500">
-                  Unified view switching across MLP zero-height regression, Isolation Forest spacing anomaly detection, and K-Means chaos classification.
-                </p>
-              </div>
-              <span className="text-[11px] font-mono px-2.5 py-1 rounded bg-stone-100 border border-stone-200 text-slate-600">
-                Checkpoint 5
-              </span>
-            </div>
-            <div className="p-10 text-center text-sm text-slate-500">
-              Ready to build in Checkpoint 5: Browser ONNX/TF.js inference verified strictly against Hardy Z(t) + Brent root-finding residuals.
-            </div>
-          </section>
-        )}
+        {activeTab === 'ai-lab' && <AILab />}
       </main>
     </div>
   );
