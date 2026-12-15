@@ -96,6 +96,24 @@ export function ZetaDomain2D() {
     rectH: number;
   } | null>(null);
 
+  const touchRef = useRef<{
+    mode: 'none' | 'pan' | 'pinch';
+    startX: number;
+    startY: number;
+    startVp: typeof viewport;
+    startPinchDist: number;
+    rectW: number;
+    rectH: number;
+  }>({
+    mode: 'none',
+    startX: 0,
+    startY: 0,
+    startVp: viewport,
+    startPinchDist: 0,
+    rectW: 1,
+    rectH: 1,
+  });
+
   const hitTargetsRef = useRef<Array<{ idx: number; x: number; y: number }>>([]);
   const fallbackWeights = useMemo(() => Array.from(computeBorweinWeights(8)), []);
 
@@ -118,8 +136,8 @@ export function ZetaDomain2D() {
       setViewport({
         sigmaMin: Math.max(-10, Math.min(4, sv.sigmaMin + dSigma)),
         sigmaMax: Math.max(-8, Math.min(6, sv.sigmaMax + dSigma)),
-        tMin: Math.max(-8, Math.min(10480, sv.tMin + dT)),
-        tMax: Math.max(-6, Math.min(10550, sv.tMax + dT)),
+        tMin: Math.max(-8, Math.min(100000, sv.tMin + dT)),
+        tMax: Math.max(-6, Math.min(100050, sv.tMax + dT)),
       });
     };
     const onWinUp = () => {
@@ -386,8 +404,90 @@ export function ZetaDomain2D() {
       sigmaMin: sMid - sHalf,
       sigmaMax: sMid + sHalf,
       tMin: Math.max(-8, tMid - tHalf),
-      tMax: Math.min(10550, tMid + tHalf),
+      tMax: Math.min(100050, tMid + tHalf),
     });
+  };
+
+  const handleTouchStart2D = (e: React.TouchEvent<HTMLCanvasElement>) => {
+    const rect = e.currentTarget.getBoundingClientRect();
+    if (e.touches.length === 1) {
+      const t = e.touches[0];
+      touchRef.current = {
+        mode: 'pan',
+        startX: t.clientX,
+        startY: t.clientY,
+        startVp: viewport,
+        startPinchDist: 0,
+        rectW: rect.width,
+        rectH: rect.height,
+      };
+    } else if (e.touches.length >= 2) {
+      const d = Math.hypot(
+        e.touches[0].clientX - e.touches[1].clientX,
+        e.touches[0].clientY - e.touches[1].clientY
+      );
+      touchRef.current = {
+        mode: 'pinch',
+        startX: 0,
+        startY: 0,
+        startVp: viewport,
+        startPinchDist: Math.max(10, d),
+        rectW: rect.width,
+        rectH: rect.height,
+      };
+    }
+  };
+
+  const handleTouchMove2D = (e: React.TouchEvent<HTMLCanvasElement>) => {
+    const tr = touchRef.current;
+    const sv = tr.startVp;
+    if (tr.mode === 'pan' && e.touches.length === 1) {
+      const t = e.touches[0];
+      const dx = t.clientX - tr.startX;
+      const dy = t.clientY - tr.startY;
+      const dSigma = -(dx / Math.max(1, tr.rectW)) * (sv.sigmaMax - sv.sigmaMin);
+      const dT = (dy / Math.max(1, tr.rectH)) * (sv.tMax - sv.tMin);
+      setViewport({
+        sigmaMin: Math.max(-10, Math.min(4, sv.sigmaMin + dSigma)),
+        sigmaMax: Math.max(-8, Math.min(6, sv.sigmaMax + dSigma)),
+        tMin: Math.max(-8, Math.min(100000, sv.tMin + dT)),
+        tMax: Math.max(-6, Math.min(100050, sv.tMax + dT)),
+      });
+    } else if (tr.mode === 'pinch' && e.touches.length >= 2) {
+      const d = Math.hypot(
+        e.touches[0].clientX - e.touches[1].clientX,
+        e.touches[0].clientY - e.touches[1].clientY
+      );
+      const factor = Math.max(0.25, Math.min(4.0, tr.startPinchDist / Math.max(10, d)));
+      const sMid = 0.5 * (sv.sigmaMin + sv.sigmaMax);
+      const tMid = 0.5 * (sv.tMin + sv.tMax);
+      const sHalf = Math.max(0.2, Math.min(4.5, 0.5 * (sv.sigmaMax - sv.sigmaMin) * factor));
+      const tHalf = Math.max(0.5, Math.min(60, 0.5 * (sv.tMax - sv.tMin) * factor));
+      setViewport({
+        sigmaMin: sMid - sHalf,
+        sigmaMax: sMid + sHalf,
+        tMin: Math.max(-8, tMid - tHalf),
+        tMax: Math.min(100050, tMid + tHalf),
+      });
+    }
+  };
+
+  const handleTouchEnd2D = (e: React.TouchEvent<HTMLCanvasElement>) => {
+    const rect = e.currentTarget.getBoundingClientRect();
+    if (e.touches.length === 1) {
+      const t = e.touches[0];
+      touchRef.current = {
+        mode: 'pan',
+        startX: t.clientX,
+        startY: t.clientY,
+        startVp: viewport,
+        startPinchDist: 0,
+        rectW: rect.width,
+        rectH: rect.height,
+      };
+    } else {
+      touchRef.current.mode = 'none';
+    }
   };
 
   const handleWheel = (e: React.WheelEvent<HTMLCanvasElement>) => {
@@ -666,7 +766,11 @@ export function ZetaDomain2D() {
               }}
               onMouseLeave={() => setHoverInfo(null)}
               onMouseMove={handleMouseMove}
-              className="absolute inset-0 w-full h-full block cursor-crosshair"
+              onTouchStart={handleTouchStart2D}
+              onTouchMove={handleTouchMove2D}
+              onTouchEnd={handleTouchEnd2D}
+              onTouchCancel={handleTouchEnd2D}
+              className="touch-none absolute inset-0 w-full h-full block cursor-crosshair"
             />
 
             {hoverInfo && tooltipPos && (

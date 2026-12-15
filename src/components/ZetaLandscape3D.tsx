@@ -7,6 +7,8 @@ import {
   Minimize,
   RotateCcw,
   SlidersHorizontal,
+  ZoomIn,
+  ZoomOut,
 } from 'lucide-react';
 import {
   cAbs,
@@ -197,6 +199,20 @@ export function ZetaLandscape3D() {
     rectH: number;
   } | null>(null);
 
+  const touchRef = useRef<{
+    mode: 'none' | 'orbit' | 'pinch';
+    startX: number;
+    startY: number;
+    startOrbit: typeof orbit;
+    startPinchDist: number;
+  }>({
+    mode: 'none',
+    startX: 0,
+    startY: 0,
+    startOrbit: { yaw: -38, pitch: 28, dist: 4.2 },
+    startPinchDist: 0,
+  });
+
   const hitTargetsRef = useRef<Array<{ idx: number; x: number; y: number }>>([]);
   const fallbackWeights = useMemo(() => Array.from(computeBorweinWeights(8)), []);
 
@@ -221,8 +237,8 @@ export function ZetaLandscape3D() {
         setViewport({
           sigmaMin: Math.max(-12, Math.min(6, sv.sigmaMin + dSigma)),
           sigmaMax: Math.max(-10, Math.min(8, sv.sigmaMax + dSigma)),
-          tMin: Math.max(-10, Math.min(10480, sv.tMin + dT)),
-          tMax: Math.max(-8, Math.min(10550, sv.tMax + dT)),
+          tMin: Math.max(-10, Math.min(100000, sv.tMin + dT)),
+          tMax: Math.max(-8, Math.min(100050, sv.tMax + dT)),
         });
       } else {
         setOrbit({
@@ -601,6 +617,73 @@ export function ZetaLandscape3D() {
     });
   };
 
+  const handleTouchStart3D = (e: React.TouchEvent<HTMLCanvasElement>) => {
+    if (e.touches.length === 1) {
+      const t = e.touches[0];
+      touchRef.current = {
+        mode: 'orbit',
+        startX: t.clientX,
+        startY: t.clientY,
+        startOrbit: orbit,
+        startPinchDist: 0,
+      };
+      setIsDragging(true);
+    } else if (e.touches.length >= 2) {
+      const d = Math.hypot(
+        e.touches[0].clientX - e.touches[1].clientX,
+        e.touches[0].clientY - e.touches[1].clientY
+      );
+      touchRef.current = {
+        mode: 'pinch',
+        startX: 0,
+        startY: 0,
+        startOrbit: orbit,
+        startPinchDist: Math.max(10, d),
+      };
+      setIsDragging(true);
+    }
+  };
+
+  const handleTouchMove3D = (e: React.TouchEvent<HTMLCanvasElement>) => {
+    const tr = touchRef.current;
+    if (tr.mode === 'orbit' && e.touches.length === 1) {
+      const t = e.touches[0];
+      const dx = t.clientX - tr.startX;
+      const dy = t.clientY - tr.startY;
+      setOrbit({
+        ...tr.startOrbit,
+        yaw: tr.startOrbit.yaw - dx * 0.45,
+        pitch: Math.max(-85, Math.min(89, tr.startOrbit.pitch + dy * 0.35)),
+      });
+    } else if (tr.mode === 'pinch' && e.touches.length >= 2) {
+      const d = Math.hypot(
+        e.touches[0].clientX - e.touches[1].clientX,
+        e.touches[0].clientY - e.touches[1].clientY
+      );
+      const scale = tr.startPinchDist / Math.max(10, d);
+      setOrbit({
+        ...tr.startOrbit,
+        dist: Math.max(2.1, Math.min(7.8, tr.startOrbit.dist * scale)),
+      });
+    }
+  };
+
+  const handleTouchEnd3D = (e: React.TouchEvent<HTMLCanvasElement>) => {
+    if (e.touches.length === 1) {
+      const t = e.touches[0];
+      touchRef.current = {
+        mode: 'orbit',
+        startX: t.clientX,
+        startY: t.clientY,
+        startOrbit: orbit,
+        startPinchDist: 0,
+      };
+    } else {
+      touchRef.current.mode = 'none';
+      setIsDragging(false);
+    }
+  };
+
   const handleWheel = (e: React.WheelEvent<HTMLCanvasElement>) => {
     if (!e.ctrlKey && !e.metaKey) return;
     e.preventDefault();
@@ -709,6 +792,25 @@ export function ZetaLandscape3D() {
 
           <button
             type="button"
+            onClick={() => setOrbit((o) => ({ ...o, dist: Math.max(2.1, o.dist * 0.85) }))}
+            className="p-1.5 rounded-md bg-stone-100 hover:bg-stone-200 text-slate-700 border border-stone-200"
+            title="Zoom in 3D"
+            aria-label="Zoom in 3D"
+          >
+            <ZoomIn className="h-4 w-4" />
+          </button>
+          <button
+            type="button"
+            onClick={() => setOrbit((o) => ({ ...o, dist: Math.min(7.8, o.dist * 1.18) }))}
+            className="p-1.5 rounded-md bg-stone-100 hover:bg-stone-200 text-slate-700 border border-stone-200"
+            title="Zoom out 3D"
+            aria-label="Zoom out 3D"
+          >
+            <ZoomOut className="h-4 w-4" />
+          </button>
+
+          <button
+            type="button"
             onClick={() => {
               setOrbit({ yaw: -38, pitch: 28, dist: 4.2 });
               focusOnZero(selectedZero?.gamma ?? huntResult?.zeros[0]?.gamma ?? 14.135);
@@ -798,7 +900,11 @@ export function ZetaLandscape3D() {
             }}
             onMouseLeave={() => setHoverPt(null)}
             onMouseMove={handleMouseMove}
-            className={`absolute inset-0 w-full h-full block ${
+            onTouchStart={handleTouchStart3D}
+            onTouchMove={handleTouchMove3D}
+            onTouchEnd={handleTouchEnd3D}
+            onTouchCancel={handleTouchEnd3D}
+            className={`touch-none absolute inset-0 w-full h-full block ${
               isDragging ? 'cursor-grabbing' : 'cursor-grab'
             }`}
           />
