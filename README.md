@@ -46,10 +46,10 @@ Zero & Chaos selects the numerically optimal method across regions of the comple
 
 | Region | CPU / Node Engine (`float64`) | WebGL2 GPU Shader (`float32`) |
 |---|---|---|
-| **$\sigma < 0$** | Log-space functional equation reflection with overflow-safe Lanczos $\ln \Gamma(s)$ | Asymptotic `clogSinGPU` + Stirling $\ln \Gamma$ reflection (continuous across $\sigma = 0$) |
-| **$\sigma \ge 0,\; |t| \le 8\text{–}14$** | Borwein Chebyshev-accelerated alternating series ($N = 20$) with denominator guard | Borwein 8-term GPU evaluator with $\sigma=1, t=0$ pole guard |
-| **$\sigma \ge 0,\; 14 < |t| < 400$** | Euler–Maclaurin summation using Akiyama–Tanigawa Bernoulli numbers $B_2 \dots B_{16}$ | Euler–Maclaurin GPU (`t <= 75`) / Approximate Functional Equation (`t > 75`) |
-| **Critical Line $t \ge 400$** | Riemann–Siegel main sum + $C_0$ and $C_1$ correction terms | Approximate Functional Equation $\sum n^{-s} + \chi(s)\sum n^{-(1-s)}$ |
+| $\sigma < 0$ | Log-space functional equation reflection with overflow-safe Lanczos $\ln \Gamma(s)$ | Asymptotic `clogSinGPU` + Stirling $\ln \Gamma$ reflection (continuous across $\sigma = 0$) |
+| $\sigma \ge 0,\; \lvert t \rvert \le 14$ | Borwein Chebyshev-accelerated alternating series ($N = 20$) with denominator guard | Borwein 8-term GPU evaluator with $\sigma=1, t=0$ pole guard |
+| $\sigma \ge 0,\; 14 < \lvert t \rvert < 400$ | Euler–Maclaurin summation using Akiyama–Tanigawa Bernoulli numbers $B_2 \dots B_{16}$ | Euler–Maclaurin GPU (`t <= 75`) / Approximate Functional Equation (`t > 75`) |
+| Critical Line $t \ge 400$ | Riemann–Siegel main sum + $C_0$ and $C_1$ correction terms | Approximate Functional Equation $\sum n^{-s} + \chi(s)\sum n^{-(1-s)}$ |
 
 ### 2. Zero Isolation & Validation
 1. **Density-Adaptive Scan:** Steps along $t$ scaled by the local Riemann–von Mangoldt zero density $\frac{1}{2\pi}\ln\frac{t}{2\pi}$, with local-minimum subdivision to catch close pairs.
