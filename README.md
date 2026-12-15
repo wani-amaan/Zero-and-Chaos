@@ -1,175 +1,123 @@
 # Zero & Chaos (`ZETA-LAB`)
 
-<p align="left">
-  <a href="https://zero-and-chaos.onrender.com"><img src="https://img.shields.io/badge/Live%20App-zero--and--chaos.onrender.com-059669?style=for-the-badge&logo=render&logoColor=white" alt="Live App" /></a>
-  <a href="https://render.com/deploy?repo=https://github.com/wani-amaan/Zero-and-Chaos"><img src="https://img.shields.io/badge/Deploy%20to-Render-46E3B7?style=for-the-badge&logo=render&logoColor=111827" alt="Deploy to Render" /></a>
-  <img src="https://img.shields.io/badge/TypeScript-5.6%20Strict-3178C6?style=for-the-badge&logo=typescript&logoColor=white" alt="TypeScript" />
-  <img src="https://img.shields.io/badge/React-18%20%2B%20Vite%206-61DAFB?style=for-the-badge&logo=react&logoColor=111827" alt="React and Vite" />
-  <img src="https://img.shields.io/badge/WebGL2-GLSL%20ES%203.00-990000?style=for-the-badge&logo=webgl&logoColor=white" alt="WebGL2" />
-  <img src="https://img.shields.io/badge/Docker-Node%2020%20Alpine-2496ED?style=for-the-badge&logo=docker&logoColor=white" alt="Docker" />
-</p>
+[![Live Observatory](https://img.shields.io/badge/Live_Demo-Render-059669?style=for-the-badge&logo=render&logoColor=white)](https://zero-and-chaos.onrender.com)
+[![React 18](https://img.shields.io/badge/React-18-2563EB?style=for-the-badge&logo=react&logoColor=white)](https://react.dev)
+[![TypeScript](https://img.shields.io/badge/TypeScript-Strict-1D4ED8?style=for-the-badge&logo=typescript&logoColor=white)](https://www.typescriptlang.org)
+[![WebGL2](https://img.shields.io/badge/WebGL2-GLSL_300_es-0D9488?style=for-the-badge&logo=webgl&logoColor=white)](https://registry.khronos.org/webgl/specs/latest/2.0/)
+[![Express](https://img.shields.io/badge/Express-v5_API-0F172A?style=for-the-badge&logo=express&logoColor=white)](https://expressjs.com)
+[![Docker](https://img.shields.io/badge/Docker-Ready-0284C7?style=for-the-badge&logo=docker&logoColor=white)](https://www.docker.com)
 
-> **Live Website:** **[https://zero-and-chaos.onrender.com](https://zero-and-chaos.onrender.com)**
+An interactive full-stack mathematical observatory exploring the **Riemann Zeta function $\zeta(s)$**, critical-line zeros, the **Explicit Formula** prime-wave duality, **Quantum Chaos & GUE Random Matrix Theory**, and **ML Validation** — computed dynamically from first principles with zero hardcoded mathematical constants or zeros.
 
-**Zero & Chaos** is an interactive, first-principles computational observatory for exploring the **Riemann Zeta function** $\zeta(s)$, locating critical-line zeros without precomputed tables, inspecting Gram's Law violations, and visualizing the complex plane in real time with WebGL2.
+**Live Website:** [https://zero-and-chaos.onrender.com](https://zero-and-chaos.onrender.com)
 
----
-
-## Table of Contents
-
-- [Core Capabilities](#core-capabilities)
-- [How It Works](#how-it-works)
-- [Project Structure](#project-structure)
-- [Getting Started Locally](#getting-started-locally)
-- [Docker & Render Deployment](#docker--render-deployment)
-- [Backend API Reference](#backend-api-reference)
-- [Verification & Audits](#verification--audits)
-- [Roadmap](#roadmap)
+[![Deploy to Render](https://render.com/images/deploy-to-render-button.svg)](https://render.com/deploy?repo=https://github.com/wani-amaan/Zero-and-Chaos)
 
 ---
 
-## Core Capabilities
+## Core Laboratories
 
-### Currently Live (`Critical Strip Observatory`)
-- **3D Zeta Magnitude Landscape (`ZetaLandscape3D`):** Real-time WebGL2 surface of $|\zeta(\sigma + it)|$ with an adaptive mesh concentrated along $\sigma = 0.5$, the simple pole at $s = 1$, and detected zeros. Supports unrestricted 360-degree orbit (`Iso | Rear | Side | Top | Under`), `Raw | Log | Asinh` height scaling, and `dFdx x dFdy` screen-space normals.
-- **2D Complex Plane Domain Coloring (`ZetaDomain2D`):** Full-plane GPU shader mapping $\arg \zeta(s)$ to phase hue and $\ln(1 + |\zeta(s)|)$ to lightness, revealing trivial zeros ($s = -2, -4, \dots$), the simple pole ($s = 1$), and non-trivial zero phase vortices ($\circlearrowleft +1$ winding).
-- **Hardy $Z(t)$ Critical-Line Waveform:** Interactive 2D canvas plotting $Z(t) = e^{i\theta(t)}\zeta(\frac{1}{2} + it)$ alongside Brent-refined roots, Gram points $g_k$, and Gram violation bands.
-- **Zero Hunter & Anomaly Inspector:** Isolates zeros across intervals up to **10,000 units wide** and heights up to **$t \le 100{,}000$**, flags empty/multi-zero Gram intervals (such as $k = 125, 126$) and configurable close pairs ($\delta_n$), and paginates large zero lists cleanly.
-- **First-Principles Mathematical Rigor:** Zero hardcoded zeros, primes, or eigenvalues. Every root is verified via sign brackets and closed-contour Argument Principle winding checks.
+1. **Critical Strip Observatory (`3D Surface | 2D Plane` + Hardy $Z(t)$ + Anomaly Inspector):**
+   - **3D WebGL2 Landscape:** Adaptive finite-element mesh concentrating triangles around $\sigma = \frac{1}{2}$ and live hunted zeros, with full 360° orbit, pinch-zoom, and derivative surface normals.
+   - **2D Domain Coloring:** Real-time WebGL2 phase-wheel (`hsl(arg ζ)`) + magnitude contours across $\mathbb{C}$, highlighting non-trivial zeros (winding $+1$), trivial zeros ($s = -2k$), and the simple pole at $s = 1$.
+   - **Hybrid Zero Hunting:** Routes searches up to `span = 400` in browser Web Workers and spans up to `10,000` (height `t ≤ 100,000`) through the Express API (`POST /api/hunt`) using Hardy $Z(t)$, Brent root-finding, and closed-contour winding verification.
+
+2. **Prime Wave & Break-RH Lab (`ψ_K(x) Wave | Error & Break-RH | Prime → Zeros`):**
+   - Dynamically sieves primes (`sievePrimes`) and reconstructs Chebyshev's $\psi(x)$ directly from hunted Riemann zeros with optional Lanczos Gibbs-smoothing.
+   - **Counterfactual Break-RH Simulator:** Perturbs a zero off $\operatorname{Re}(s) = 0.5$ to demonstrate hypothetical $O(x^\beta)$ prime-error instability vs. von Koch's $O(\sqrt{x}\ln^2 x)$ bound.
+   - **Prime → Zeros Fourier Spectrum:** Computes $S(\omega)$ solely from Sieve prime powers to reveal spectral resonance peaks emerging at Riemann zero heights $\gamma_k$.
+   - **Web Audio Harmonic Synth:** Synthesizes zero frequencies in real time with dynamic compression and Break-RH harmonic distortion.
+
+3. **Quantum Chaos & GUE Lab (`Spacing P(s) | Pair R₂(u) | Spectrum`):**
+   - Generates live complex Hermitian **GUE random matrices** via Box–Muller sampling and diagonalizes them with a pure TypeScript **complex Hermitian Jacobi eigenvalue solver**.
+   - Unfolds GUE eigenvalues (Wigner semicircle CDF) and Riemann zeros (Riemann–von Mangoldt $\bar{N}(T)$) to compare empirical $P(s)$ and Montgomery–Odlyzko pair correlation $R_2(u) = 1 - (\frac{\sin \pi u}{\pi u})^2$ against uncorrelated Poisson statistics.
+
+4. **AI Intelligence & Validation Lab (`MLP Predictor | Anomaly Forest | Chaos K-Means`):**
+   - **Residual Adam MLP:** Learns zero-height corrections using lag residuals + prime-phase harmonics on an 80/20 split, then strictly verifies held-out guesses against **Hardy $Z(t)$ + Brent root-finding** (`|ζ(½+iγ)| < 5e-5`).
+   - **Isolation Forest:** Scores every consecutive zero spacing across 3D local features to flag compressed Lehmer-like near-misses and wide voids.
+   - **Unsupervised K-Means:** Clusters spectral windows by Oganesyan–Huse spacing ratio $\langle \tilde{r} \rangle$, variance, and lag-1 correlation across GUE matrices, Poisson levels, and Riemann zeros.
+   - Includes a standalone scikit-learn/NumPy research companion in `ml-research/`.
 
 ---
 
-## How It Works
-
-### 1. Analytical Evaluation (`src/math/zetaCore.ts` & `src/math/zetaShader.ts`)
-Zero & Chaos selects the numerically optimal method across regions of the complex plane:
+## Mathematical & Shader Architecture
 
 | Region | CPU / Node Engine (`float64`) | WebGL2 GPU Shader (`float32`) |
-|---|---|---|
-| $\sigma < 0$ | Log-space functional equation reflection with overflow-safe Lanczos $\ln \Gamma(s)$ | Asymptotic `clogSinGPU` + Stirling $\ln \Gamma$ reflection (continuous across $\sigma = 0$) |
-| $\sigma \ge 0,\; \lvert t \rvert \le 14$ | Borwein Chebyshev-accelerated alternating series ($N = 20$) with denominator guard | Borwein 8-term GPU evaluator with $\sigma=1, t=0$ pole guard |
-| $\sigma \ge 0,\; 14 < \lvert t \rvert < 400$ | Euler–Maclaurin summation using Akiyama–Tanigawa Bernoulli numbers $B_2 \dots B_{16}$ | Euler–Maclaurin GPU (`t <= 75`) / Approximate Functional Equation (`t > 75`) |
-| Critical Line $t \ge 400$ | Riemann–Siegel main sum + $C_0$ and $C_1$ correction terms | Approximate Functional Equation $\sum n^{-s} + \chi(s)\sum n^{-(1-s)}$ |
-
-### 2. Zero Isolation & Validation
-1. **Density-Adaptive Scan:** Steps along $t$ scaled by the local Riemann–von Mangoldt zero density $\frac{1}{2\pi}\ln\frac{t}{2\pi}$, with local-minimum subdivision to catch close pairs.
-2. **Brent Root Refinement:** Refines bracketed sign changes in $Z(t)$ down to $10^{-12}$ tolerance with explicit bracket uncertainty bounds.
-3. **Closed-Contour Phase Winding:** Integrates $\frac{1}{2\pi}\oint \Delta\arg\zeta(s)$ around roots ($t \le 1500$) to independently confirm simple zeros ($\circlearrowleft +1$) vs. the pole at $s = 1$ ($\circlearrowleft -1$).
-
-### 3. Hybrid Compute Architecture (`Worker` + `Express`)
-- **Focused hunts (`span <= 400`):** Execute immediately in the browser inside a dedicated **Web Worker** (`src/workers/mathWorker.ts`) with zero network latency.
-- **Wide hunts (`400 < span <= 10,000`, `t <= 100,000`):** Dispatched to the Node.js **Express** backend (`POST /api/hunt`), with automatic **chunked Web Worker fallback** if running offline or in static preview mode.
-- **Single-Origin Full-Stack Serving:** In production, `server.ts` serves both the `/api/*` endpoints and the compiled Vite/React SPA (`dist/`) from one Docker container.
+| --- | --- | --- |
+| $\sigma < 0$ | Log-space functional equation reflection with overflow-safe Lanczos $\ln\Gamma(s)$ | Asymptotic `clogSinGPU` + Stirling $\ln\Gamma$ reflection (continuous across $\sigma = 0$) |
+| $\sigma \ge 0,\; \lvert t \rvert \le 8\text{–}14$ | Exact Borwein alternating acceleration ($n = 16$) | Real-time Borwein complex polynomial summation |
+| $\sigma \ge 0,\; 14 < \lvert t \rvert < 400$ | High-precision Borwein / Hardy $Z(t)$ + Brent root-finding + closed-contour winding | Smooth blended Dirichlet / Approximate Functional Equation |
+| Critical Line $\lvert t \rvert \ge 400$ | Riemann–Siegel main sum + $C_0$ and $C_1$ correction terms | Approximate Functional Equation $\sum n^{-s} + \chi(s)\sum n^{-(1-s)}$ |
 
 ---
 
 ## Project Structure
 
     Zero-and-Chaos/
-    ├── server.ts                          # Express API (/api/hunt, /api/hardy-curve, /api/health) + Vite/dist host
-    ├── Dockerfile                         # Multi-stage Node 20 Alpine build (frontend + compiled server)
-    ├── docker-compose.yml                 # Local container orchestration on port 3000
-    ├── render.yaml                        # Render Blueprint (Docker Web Service + health check)
-    ├── package.json                       # Scripts and dependencies
-    ├── tsconfig.json                      # Strict TypeScript config (src, scripts, server.ts)
-    ├── vite.config.ts                     # Vite 6 + Tailwind v4 + ES module worker config
-    ├── index.html                         # App shell & metadata
+    ├── server.ts                      # Express v5 API (/api/health, /api/hunt, /api/hardy-curve) + Vite/SPA host
+    ├── Dockerfile                     # Multi-stage production container (Vite dist + esbuild server)
+    ├── docker-compose.yml             # Local containerized stack on port 3000
+    ├── render.yaml                    # Render Blueprint deployment config
+    ├── ml-research/
+    │   ├── train_zeta_models.py       # Offline Python NumPy/scikit-learn companion pipeline
+    │   └── README.md
     ├── scripts/
-    │   ├── verify-checkpoint1.ts          # Core mathematical precision & root tests
-    │   └── verify-audit.ts                # 8-point independent mathematical & mesh audit
+    │   ├── verify-audit.ts            # Core Zeta, winding, Gram, mesh, and high-t [10000,10025] checks
+    │   ├── verify-checkpoint3.ts      # Sieve, explicit formula convergence, Break-RH, Fourier peaks
+    │   ├── verify-checkpoint4.ts      # Hermitian Jacobi residual, GUE unfolding, Riemann P(s) & R2(u)
+    │   └── verify-checkpoint5.ts      # Adam MLP + Brent verification, Isolation Forest, K-Means purity
     └── src/
-        ├── main.tsx                       # React 18 entry point
-        ├── index.css                      # Tailwind CSS v4 & KaTeX imports
-        ├── App.tsx                        # Main layout & toggled 3D/2D observatory shell
-        ├── store/
-        │   └── useZetaStore.ts            # Zustand state, hybrid worker/API routing, viewport framing
-        ├── workers/
-        │   └── mathWorker.ts              # Non-blocking Web Worker for Hardy Z, Borwein weights & zero hunts
+        ├── App.tsx                    # Top-level 4-lab observatory layout
+        ├── audio/zetaSynth.ts         # Web Audio API harmonic synthesizer with compressor
+        ├── store/useZetaStore.ts      # Zustand state + hybrid Worker / Express routing
+        ├── utils/devicePerf.ts        # Cross-device adaptive DPR & touch performance tuning
         ├── math/
-        │   ├── zetaCore.ts                # Complex math, Lanczos Log-Gamma, Borwein, E-M, Riemann-Siegel, Brent
-        │   ├── zetaShader.ts              # GLSL ES 3.00 Zeta library, 2D/3D shaders & adaptive mesh builder
-        │   └── explanationEngine.ts       # Context-aware scientific notes separating theorems & heuristics
+        │   ├── zetaCore.ts            # Complex Zeta, Hardy Z, Brent root-finding, contour winding, Gram scan
+        │   ├── zetaShader.ts          # GLSL ES 3.00 shaders (3D adaptive surface & 2D domain coloring)
+        │   ├── explicitFormula.ts     # Dynamic prime sieve, Chebyshev psi(x), explicit wave, Fourier S(w)
+        │   ├── quantumChaos.ts        # Complex Hermitian Jacobi solver, GUE/Wigner unfolding, R2(u)
+        │   ├── aiValidation.ts        # Adam MLP + Brent verifier, Isolation Forest, K-Means classifier
+        │   └── explanationEngine.ts   # Dynamic domain/zero context explanations
+        ├── workers/mathWorker.ts      # Background Web Worker for zero hunting & Hardy Z curves
         └── components/
-            ├── FormulaHeader.tsx          # Header, live metrics & tab navigation
-            ├── ZetaLandscape3D.tsx        # 360-deg WebGL2 3D surface with camera presets & lazy hover probe
-            ├── ZetaDomain2D.tsx           # Interactive 2D WebGL2 domain coloring & zero/pole overlays
-            ├── HardyWaveformCanvas.tsx    # Window-aware Hardy Z(t) canvas with Gram & anomaly bands
-            ├── AnomalyInspector.tsx       # Zero Hunter controls, presets & paginated zero/anomaly sidebar
-            ├── TheoryReferencePanel.tsx   # Mathematical reference & verification badges
-            ├── ScientificExplanationSection.tsx
-            └── ScientificNumber.tsx
+            ├── FormulaHeader.tsx      # Navigation tabs, hunt controls & Theorem/Conjecture badge
+            ├── ZetaLandscape3D.tsx    # Interactive 3D WebGL2 surface (mouse + touch orbit/pinch)
+            ├── ZetaDomain2D.tsx       # Interactive 2D phase-colored complex plane (mouse + touch)
+            ├── HardyWaveformCanvas.tsx# Windowed Hardy Z(t) trace synced with selected zero
+            ├── AnomalyInspector.tsx   # Paginated zero catalog, Lehmer/Gram diagnostics & precision
+            ├── PrimeWaveLab.tsx       # Explicit formula wave, Break-RH simulator & audio synth UI
+            ├── QuantumChaosLab.tsx    # GUE spacing P(s), Montgomery R2(u), Wigner semicircle & ladders
+            ├── AILab.tsx              # MLP loss + verification table, Anomaly Forest, K-Means plot
+            └── TheoryReferencePanel.tsx
 
 ---
 
-## Getting Started Locally
+## Local Development
 
-### Prerequisites
-- **Node.js 20+** and **npm**
-
-### Install & Run (Frontend + Backend together)
-
-    git clone https://github.com/wani-amaan/Zero-and-Chaos.git
-    cd Zero-and-Chaos
     npm install
     npm run dev
 
-Open **http://localhost:3000**.
+Runs both the Express API and Vite frontend together on `http://localhost:3000`.
 
-### Production Build & Run
+---
 
+## Verification & Mathematical Audits
+
+Run TypeScript validation, production build, and all 4 automated mathematical test suites:
+
+    npx tsc --noEmit
     npm run build
-    NODE_ENV=production npm start
+    npx tsx scripts/verify-audit.ts
+    npx tsx scripts/verify-checkpoint3.ts
+    npx tsx scripts/verify-checkpoint4.ts
+    npx tsx scripts/verify-checkpoint5.ts
 
 ---
 
 ## Docker & Render Deployment
 
-### Run with Docker
-
     docker compose up --build
 
-The full application (UI + API) runs at **http://localhost:3000**.
-
-### Deploy a Fork on Render (2 Clicks)
-Anyone who forks this repository can host their own public website URL (both frontend and backend in one container):
-1. Click the **Deploy to Render** badge at the top (or in [Render Dashboard](https://dashboard.render.com): **New +** -> **Blueprint**).
-2. Select your forked repository on branch **`main`**.
-3. Click **Apply** — Render reads `render.yaml` and `Dockerfile`, builds the app, and publishes a live `https://<your-service>.onrender.com` link.
-
----
-
-## Backend API Reference
-
-| Endpoint | Method | Purpose |
-|---|---|---|
-| `/api/health` | `GET` | Returns server status, `maxSpan` (`10000`), and `maxHeight` (`100000`) |
-| `/api/hunt` | `POST` | Runs `huntZeros(tMin, tMax, { lehmerThreshold })` and returns verified zeros, Gram points, and anomalies |
-| `/api/hardy-curve` | `POST` | Samples Hardy $Z(t)$ and $\theta(t)$ points over `[tMin, tMax]` (up to `4000` samples) |
-
----
-
-## Verification & Audits
-
-Run the TypeScript check, full build, and mathematical audit scripts:
-
-    npx tsc --noEmit
-    npm run build
-    npx tsx scripts/verify-checkpoint1.ts
-    npx tsx scripts/verify-audit.ts
-
-`verify-audit.ts` checks:
-1. All 11 zeros in `[10, 55]` accurate to `< 1e-9` with `+1` closed-contour winding.
-2. Conjugate symmetry and $Z(-t) = Z(t)$.
-3. Pole winding `-1` at $s = 1$, trivial zeros at $-2, -4, -6$, and Borwein denominator guard.
-4. Continuity across $\sigma = 0$ and high-$t$ stability.
-5. Gram points $k = -1 \dots 10$ and Gram violation detection at $k = 125 / 126$.
-6. Strictly monotone adaptive 3D mesh refinement.
-7. High-altitude `[10000, 10025]` zero hunting performance.
-
----
-
-## Roadmap
-
-- **Checkpoint 3:** Prime Wave & Counterfactual RH Perturbation Laboratory ($\psi_K(x)$ reconstruction, $\sigma_n > 0.5$ perturbation instability, Web Audio harmonic synth)
-- **Checkpoint 4:** Quantum Chaos & GUE Random Matrix Laboratory (Complex Hermitian Jacobi solver, Wigner semicircle unfolding, Montgomery pair correlation $R_2(u)$)
-- **Checkpoint 5:** AI Intelligence & Mathematical Validation Laboratory
+- `GET /api/health` — Server readiness check
+- `POST /api/hunt` — Compute zeros, Gram points, and Lehmer candidates for `[tMin, tMax]` (span up to `10,000`, `t ≤ 100,000`)
+- `POST /api/hardy-curve` — Sample Hardy $Z(t)$ curve values over a window
