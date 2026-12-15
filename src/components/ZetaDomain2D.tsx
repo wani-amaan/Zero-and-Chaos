@@ -128,7 +128,10 @@ export function ZetaDomain2D() {
   useEffect(() => {
     const onFs = () => setIsFullscreen(document.fullscreenElement === sectionRef.current);
     document.addEventListener('fullscreenchange', onFs);
-    return () => document.removeEventListener('fullscreenchange', onFs);
+    return () => {
+      document.removeEventListener('fullscreenchange', onFs);
+      if (rafTouchRef.current !== null) cancelAnimationFrame(rafTouchRef.current);
+    };
   }, []);
 
   useEffect(() => {
@@ -209,6 +212,7 @@ export function ZetaDomain2D() {
 
     return () => {
       gl.deleteProgram(prog2D);
+      if (quadBuf) gl.deleteBuffer(quadBuf);
       gl.deleteVertexArray(quadVao);
     };
   }, []);
@@ -541,12 +545,9 @@ export function ZetaDomain2D() {
       const nearestEven = Math.round(sigma / 2) * 2;
       if (nearestEven <= -2 && Math.abs(sigma - nearestEven) < 0.12) nearTrivialZero = nearestEven;
     }
-    const evalResult =
-      !nearPole && Math.abs(t) <= 600
-        ? zetaDetailed({ re: sigma, im: t })
-        : nearPole
-        ? zetaDetailed({ re: 1, im: 0 })
-        : null;
+    const evalResult = !nearPole
+      ? zetaDetailed({ re: sigma, im: t })
+      : zetaDetailed({ re: 1, im: 0 });
 
     const nearbyZero =
       huntResult?.zeros.find(

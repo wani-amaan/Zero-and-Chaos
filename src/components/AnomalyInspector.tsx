@@ -91,7 +91,9 @@ export function AnomalyInspector() {
             />
           </label>
           <label className="space-y-1">
-            <span className="text-[11px] text-slate-600 font-medium font-mono">δ_n &lt;</span>
+            <span className="text-[11px] text-slate-600 font-medium font-mono">
+              δ<sub>n</sub> &lt;
+            </span>
             <input
               type="number"
               step={0.02}
@@ -109,7 +111,7 @@ export function AnomalyInspector() {
             type="button"
             onClick={() => runHunt(tMin, tMax, lehmerThreshold)}
             disabled={isComputing}
-            className="flex-1 flex items-center justify-center gap-1.5 py-2 px-3 rounded-md bg-blue-600 hover:bg-blue-700 disabled:opacity-50 text-white font-semibold text-xs transition-colors"
+            className="flex-1 flex items-center justify-center gap-1.5 py-2 px-3 rounded-md bg-blue-600 hover:bg-blue-700 disabled:opacity-50 text-white font-semibold text-xs transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 focus-visible:ring-offset-1"
           >
             <Search className="h-3.5 w-3.5" />
             {isComputing ? 'Computing…' : 'Hunt Zeros'}
@@ -176,7 +178,7 @@ export function AnomalyInspector() {
             <span>
               |ζ|=<ScientificNumber value={selectedZero.zetaResidual} decimals={1} />
             </span>
-            <span>{selectedZero.numericalMethod === 'euler-maclaurin' ? 'Euler-Maclaurin' : 'Riemann-Siegel'}</span>
+            <span>{selectedZero.numericalMethod === 'euler-maclaurin' ? 'Euler–Maclaurin' : 'Riemann–Siegel'}</span>
           </div>
         </div>
       )}
@@ -267,7 +269,7 @@ export function AnomalyInspector() {
                       {z.vortexVerified && <span className="ml-1 text-teal-700">↺</span>}
                     </div>
                     <div className="text-[10px] font-mono text-slate-500 shrink-0">
-                      g_{z.gramIndex}
+                      g<sub>{z.gramIndex}</sub>
                     </div>
                   </button>
                 );

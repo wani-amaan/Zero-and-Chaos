@@ -14,6 +14,7 @@ import {
   trainAndValidateZeroMlp,
 } from '../math/aiValidation';
 import { useZetaStore } from '../store/useZetaStore';
+import { drawAxisLabels, drawHorizontalGrid, prepareCanvas2D } from '../utils/canvas2d';
 import { getAdaptiveDpr } from '../utils/devicePerf';
 import { ScientificNumber } from './ScientificNumber';
 import { ScientificPlot3D, type ScatterPlot3DData } from './ScientificPlot3D';
@@ -165,21 +166,10 @@ export function AILab() {
     if (!canvas || dimMode !== '2d') return;
 
     const draw = () => {
-      const ctx = canvas.getContext('2d');
-      if (!ctx) return;
-      const rect = canvas.getBoundingClientRect();
       const dpr = getAdaptiveDpr(false);
-      const width = Math.max(300, Math.floor(rect.width * dpr));
-      const height = Math.max(240, Math.floor(rect.height * dpr));
-
-      if (canvas.width !== width || canvas.height !== height) {
-        canvas.width = width;
-        canvas.height = height;
-      }
-
-      ctx.clearRect(0, 0, width, height);
-      ctx.fillStyle = '#FFFFFF';
-      ctx.fillRect(0, 0, width, height);
+      const prep = prepareCanvas2D(canvas, dpr);
+      if (!prep) return;
+      const { ctx, width, height } = prep;
 
       const padLeft = 56 * dpr;
       const padRight = 22 * dpr;
@@ -188,23 +178,7 @@ export function AILab() {
       const plotW = width - padLeft - padRight;
       const plotH = height - padTop - padBottom;
 
-      const drawAxisLabels = (yTitle: string, xTitle: string) => {
-        ctx.fillStyle = '#475569';
-        ctx.font = `600 ${10 * dpr}px "Inter", sans-serif`;
-        ctx.fillText(yTitle, padLeft, 14 * dpr);
-        const tw = ctx.measureText(xTitle).width;
-        ctx.fillText(xTitle, padLeft + plotW - tw, height - 6 * dpr);
-      };
-
-      ctx.strokeStyle = '#F1F5F9';
-      ctx.lineWidth = 1 * dpr;
-      for (let i = 1; i <= 4; i++) {
-        const gy = padTop + (plotH * i) / 4;
-        ctx.beginPath();
-        ctx.moveTo(padLeft, gy);
-        ctx.lineTo(padLeft + plotW, gy);
-        ctx.stroke();
-      }
+      drawHorizontalGrid(ctx, padLeft, padTop, plotW, plotH, dpr);
 
       if (viewMode === 'mlp') {
         const hist = mlpResult.lossHistory;
@@ -252,7 +226,7 @@ export function AILab() {
           const epVal = Math.round((maxEp * i) / 4);
           ctx.fillText(`ep=${epVal}`, toX(epVal) - 14 * dpr, height - 20 * dpr);
         }
-        drawAxisLabels('Training Error RMSE (Δγ)', 'Adam Optimization Epoch');
+        drawAxisLabels(ctx, padLeft, plotW, height, dpr, 'Training Error RMSE (Δγ)', 'Adam Optimization Epoch');
         return;
       }
 
@@ -305,7 +279,7 @@ export function AILab() {
           const gVal = minG + ((maxG - minG) * i) / 4;
           ctx.fillText(`t=${gVal.toFixed(0)}`, toX(gVal) - 14 * dpr, height - 20 * dpr);
         }
-        drawAxisLabels('Isolation Anomaly Score', 'Critical-Line Height t');
+        drawAxisLabels(ctx, padLeft, plotW, height, dpr, 'Isolation Anomaly Score', 'Critical-Line Height t');
         return;
       }
 
@@ -381,6 +355,11 @@ export function AILab() {
         ctx.fillText(`${rv.toFixed(2)}`, toX(rv) - 12 * dpr, height - 20 * dpr);
       }
       drawAxisLabels(
+        ctx,
+        padLeft,
+        plotW,
+        height,
+        dpr,
         'Spacing Std Dev σ',
         'Adjacent Spacing Ratio ⟨r̃⟩  (Poisson ≈ 0.39  |  GUE ≈ 0.60)'
       );

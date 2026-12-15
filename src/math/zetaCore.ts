@@ -17,6 +17,7 @@ export type ZetaMethod =
   | 'trivial-zero'
   | 'borwein'
   | 'euler-maclaurin'
+  | 'riemann-siegel'
   | 'functional-equation-reflection';
 
 export type EvaluationStatus =
@@ -340,6 +341,37 @@ export function zetaDetailed(s: Complex): ZetaEvaluation {
     };
   }
 
+  if (Math.abs(s.im) > 1500) {
+    if (Math.abs(s.re - 0.5) < 1e-12) {
+      const zVal = hardyZ(s.im);
+      const th = riemannSiegelTheta(s.im);
+      const value = { re: zVal * Math.cos(th), im: -zVal * Math.sin(th) };
+      const mag = Math.abs(zVal);
+      const estimatedError = Math.max(1e-8, mag * 1e-7);
+      return {
+        value,
+        isPole: false,
+        method: 'riemann-siegel',
+        estimatedPrecisionDigits: estimateDigits(estimatedError, mag),
+        estimatedError,
+        evaluationStatus: mag < 0.08 ? 'near-non-trivial-zero' : 'verified-region',
+      };
+    }
+
+    const value = zetaApproxFuncEq(s);
+    const mag = cAbs(value);
+    const estimatedError = Math.max(1e-6, mag * 1e-4 + Math.pow(Math.abs(s.im), -0.25));
+    const nearNonTrivial = s.re >= 0 && s.re <= 1 && mag < 0.08;
+    return {
+      value,
+      isPole: false,
+      method: 'riemann-siegel',
+      estimatedPrecisionDigits: estimateDigits(estimatedError, mag),
+      estimatedError,
+      evaluationStatus: nearNonTrivial ? 'near-non-trivial-zero' : 'verified-region',
+    };
+  }
+
   const { value, lastTermMag } = zetaEulerMaclaurinWithErr(s);
   const mag = cAbs(value);
   const estimatedError = Math.max(1e-14, lastTermMag * 2 + mag * 5e-14);
@@ -463,6 +495,33 @@ function zetaEulerMaclaurinWithErr(s: Complex): { value: Complex; lastTermMag: n
 
 export function zetaEulerMaclaurin(s: Complex): Complex {
   return zetaEulerMaclaurinWithErr(s).value;
+}
+
+function zetaApproxFuncEq(s: Complex): Complex {
+  const absT = Math.abs(s.im);
+  const M = Math.max(1, Math.min(250, Math.floor(Math.sqrt(absT / (2 * Math.PI)))));
+  const oneMinusS: Complex = { re: 1 - s.re, im: -s.im };
+
+  let sum1Re = 0;
+  let sum1Im = 0;
+  let sum2Re = 0;
+  let sum2Im = 0;
+
+  for (let n = 1; n <= M; n++) {
+    const t1 = cPowRealBase(n, { re: -s.re, im: -s.im });
+    const t2 = cPowRealBase(n, { re: -oneMinusS.re, im: -oneMinusS.im });
+    sum1Re += t1.re;
+    sum1Im += t1.im;
+    sum2Re += t2.re;
+    sum2Im += t2.im;
+  }
+
+  const logPiTerm = { re: (s.re - 0.5) * Math.log(Math.PI), im: s.im * Math.log(Math.PI) };
+  const lg1 = cLogGamma({ re: 0.5 * oneMinusS.re, im: 0.5 * oneMinusS.im });
+  const lg2 = cLogGamma({ re: 0.5 * s.re, im: 0.5 * s.im });
+  const chi = cExp(cSub(cAdd(logPiTerm, lg1), lg2));
+
+  return cAdd({ re: sum1Re, im: sum1Im }, cMul(chi, { re: sum2Re, im: sum2Im }));
 }
 
 // ---------------------------------------------------------------------------

@@ -1,4 +1,4 @@
-"""Reproducible Python research companion mirroring Zero & Chaos Checkpoint 5.
+"""Reproducible Python research companion mirroring Zero & Chaos AI & Validation Lab.
 Trains an MLP on Riemann-von Mangoldt zero residuals, runs Isolation Forest
 on spacing anomalies, and fits K-Means clustering across GUE vs Poisson vs Zeta.
 """

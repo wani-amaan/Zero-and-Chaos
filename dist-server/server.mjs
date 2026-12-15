@@ -190,6 +190,35 @@ function zetaDetailed(s) {
       evaluationStatus: nearPole ? "singularity" : "verified-region"
     };
   }
+  if (Math.abs(s.im) > 1500) {
+    if (Math.abs(s.re - 0.5) < 1e-12) {
+      const zVal = hardyZ(s.im);
+      const th = riemannSiegelTheta(s.im);
+      const value3 = { re: zVal * Math.cos(th), im: -zVal * Math.sin(th) };
+      const mag3 = Math.abs(zVal);
+      const estimatedError3 = Math.max(1e-8, mag3 * 1e-7);
+      return {
+        value: value3,
+        isPole: false,
+        method: "riemann-siegel",
+        estimatedPrecisionDigits: estimateDigits(estimatedError3, mag3),
+        estimatedError: estimatedError3,
+        evaluationStatus: mag3 < 0.08 ? "near-non-trivial-zero" : "verified-region"
+      };
+    }
+    const value2 = zetaApproxFuncEq(s);
+    const mag2 = cAbs(value2);
+    const estimatedError2 = Math.max(1e-6, mag2 * 1e-4 + Math.pow(Math.abs(s.im), -0.25));
+    const nearNonTrivial2 = s.re >= 0 && s.re <= 1 && mag2 < 0.08;
+    return {
+      value: value2,
+      isPole: false,
+      method: "riemann-siegel",
+      estimatedPrecisionDigits: estimateDigits(estimatedError2, mag2),
+      estimatedError: estimatedError2,
+      evaluationStatus: nearNonTrivial2 ? "near-non-trivial-zero" : "verified-region"
+    };
+  }
   const { value, lastTermMag } = zetaEulerMaclaurinWithErr(s);
   const mag = cAbs(value);
   const estimatedError = Math.max(1e-14, lastTermMag * 2 + mag * 5e-14);
@@ -287,6 +316,28 @@ function zetaEulerMaclaurinWithErr(s) {
 }
 function zetaEulerMaclaurin(s) {
   return zetaEulerMaclaurinWithErr(s).value;
+}
+function zetaApproxFuncEq(s) {
+  const absT = Math.abs(s.im);
+  const M = Math.max(1, Math.min(250, Math.floor(Math.sqrt(absT / (2 * Math.PI)))));
+  const oneMinusS = { re: 1 - s.re, im: -s.im };
+  let sum1Re = 0;
+  let sum1Im = 0;
+  let sum2Re = 0;
+  let sum2Im = 0;
+  for (let n = 1; n <= M; n++) {
+    const t1 = cPowRealBase(n, { re: -s.re, im: -s.im });
+    const t2 = cPowRealBase(n, { re: -oneMinusS.re, im: -oneMinusS.im });
+    sum1Re += t1.re;
+    sum1Im += t1.im;
+    sum2Re += t2.re;
+    sum2Im += t2.im;
+  }
+  const logPiTerm = { re: (s.re - 0.5) * Math.log(Math.PI), im: s.im * Math.log(Math.PI) };
+  const lg1 = cLogGamma({ re: 0.5 * oneMinusS.re, im: 0.5 * oneMinusS.im });
+  const lg2 = cLogGamma({ re: 0.5 * s.re, im: 0.5 * s.im });
+  const chi = cExp(cSub(cAdd(logPiTerm, lg1), lg2));
+  return cAdd({ re: sum1Re, im: sum1Im }, cMul(chi, { re: sum2Re, im: sum2Im }));
 }
 function riemannSiegelTheta(t) {
   if (Math.abs(t) <= 200) {

@@ -15,11 +15,11 @@ function KatexInline({ tex }: { tex: string }) {
   return <span ref={ref} />;
 }
 
-const TABS: Array<{ id: LabTab; label: string; icon: typeof Compass; available: boolean }> = [
-  { id: 'observatory', label: 'Critical Strip Observatory', icon: Compass, available: true },
-  { id: 'prime-wave', label: 'Prime Wave & Break-RH', icon: Waves, available: false },
-  { id: 'quantum-chaos', label: 'Quantum Chaos & GUE', icon: Activity, available: false },
-  { id: 'ai-lab', label: 'AI Intelligence Lab', icon: Sparkles, available: false },
+const TABS: Array<{ id: LabTab; label: string; icon: typeof Compass }> = [
+  { id: 'observatory', label: 'Critical Strip Observatory', icon: Compass },
+  { id: 'prime-wave', label: 'Prime Wave & Break-RH', icon: Waves },
+  { id: 'quantum-chaos', label: 'Quantum Chaos & GUE', icon: Activity },
+  { id: 'ai-lab', label: 'AI Intelligence Lab', icon: Sparkles },
 ];
 
 export function FormulaHeader() {
@@ -87,12 +87,10 @@ export function FormulaHeader() {
                 type="button"
                 onClick={() => setActiveTab(tab.id)}
                 aria-current={active ? 'page' : undefined}
-                className={`flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-semibold transition-colors border focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 ${
+                className={`flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-semibold transition-all duration-150 border focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 ${
                   active
-                    ? 'bg-slate-900 text-white border-slate-900'
-                    : tab.available
-                    ? 'bg-white text-slate-700 border-stone-200 hover:bg-stone-100'
-                    : 'bg-stone-50 text-slate-500 border-stone-200/80 hover:bg-stone-100 hover:text-slate-700'
+                    ? 'bg-slate-900 text-white border-slate-900 shadow-xs'
+                    : 'bg-white text-slate-700 border-stone-200 hover:bg-stone-100 hover:border-stone-300'
                 }`}
               >
                 <Icon className="h-3.5 w-3.5" />

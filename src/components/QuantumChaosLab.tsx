@@ -20,6 +20,7 @@ import {
   wignerSurmiseGUE,
 } from '../math/quantumChaos';
 import { useZetaStore } from '../store/useZetaStore';
+import { drawAxisLabels, drawHorizontalGrid, prepareCanvas2D } from '../utils/canvas2d';
 import { getAdaptiveDpr } from '../utils/devicePerf';
 import { ScientificPlot3D, type SurfacePlot3DData } from './ScientificPlot3D';
 
@@ -191,21 +192,10 @@ export function QuantumChaosLab() {
 
     if (dimMode !== '2d') return;
     const draw = () => {
-      const ctx = canvas.getContext('2d');
-      if (!ctx) return;
-      const rect = canvas.getBoundingClientRect();
       const dpr = getAdaptiveDpr(false);
-      const width = Math.max(300, Math.floor(rect.width * dpr));
-      const height = Math.max(240, Math.floor(rect.height * dpr));
-
-      if (canvas.width !== width || canvas.height !== height) {
-        canvas.width = width;
-        canvas.height = height;
-      }
-
-      ctx.clearRect(0, 0, width, height);
-      ctx.fillStyle = '#FFFFFF';
-      ctx.fillRect(0, 0, width, height);
+      const prep = prepareCanvas2D(canvas, dpr);
+      if (!prep) return;
+      const { ctx, width, height } = prep;
 
       const padLeft = 54 * dpr;
       const padRight = 22 * dpr;
@@ -213,14 +203,6 @@ export function QuantumChaosLab() {
       const padBottom = 38 * dpr;
       const plotW = width - padLeft - padRight;
       const plotH = height - padTop - padBottom;
-
-      const drawAxisLabels = (yTitle: string, xTitle: string) => {
-        ctx.fillStyle = '#475569';
-        ctx.font = `600 ${10 * dpr}px "Inter", sans-serif`;
-        ctx.fillText(yTitle, padLeft, 14 * dpr);
-        const tw = ctx.measureText(xTitle).width;
-        ctx.fillText(xTitle, padLeft + plotW - tw, height - 6 * dpr);
-      };
 
       const drawHintPill = (msg: string) => {
         ctx.font = `600 ${10 * dpr}px "Inter", sans-serif`;
@@ -249,15 +231,7 @@ export function QuantumChaosLab() {
         const toX = (s: number) => padLeft + (s / maxS) * plotW;
         const toY = (d: number) => padTop + plotH - (Math.min(maxY, d) / maxY) * plotH;
 
-        ctx.strokeStyle = '#F1F5F9';
-        ctx.lineWidth = 1 * dpr;
-        for (let i = 1; i <= 4; i++) {
-          const gy = padTop + (plotH * i) / 4;
-          ctx.beginPath();
-          ctx.moveTo(padLeft, gy);
-          ctx.lineTo(padLeft + plotW, gy);
-          ctx.stroke();
-        }
+        drawHorizontalGrid(ctx, padLeft, padTop, plotW, plotH, dpr);
 
         const binW = plotW / binsR.length;
         if (showRiemann && riemannUnfolded.spacings.length > 0) {
@@ -321,7 +295,7 @@ export function QuantumChaosLab() {
           const sv = (maxS * i) / 4;
           ctx.fillText(`s=${sv.toFixed(1)}`, toX(sv) - 14 * dpr, height - 20 * dpr);
         }
-        drawAxisLabels('Probability Density P(s)', 'Normalized Level Spacing s');
+        drawAxisLabels(ctx, padLeft, plotW, height, dpr, 'Probability Density P(s)', 'Normalized Level Spacing s');
         if (!hasRichRiemannSample) {
           drawHintPill(`${zeros.length} zeros loaded — Hunt [10–600] for smooth Riemann bars`);
         }
@@ -334,15 +308,7 @@ export function QuantumChaosLab() {
         const toX = (u: number) => padLeft + (u / uMax) * plotW;
         const toY = (r2: number) => padTop + plotH - (r2 / maxY) * plotH;
 
-        ctx.strokeStyle = '#F1F5F9';
-        ctx.lineWidth = 1 * dpr;
-        for (let i = 1; i <= 4; i++) {
-          const gy = padTop + (plotH * i) / 4;
-          ctx.beginPath();
-          ctx.moveTo(padLeft, gy);
-          ctx.lineTo(padLeft + plotW, gy);
-          ctx.stroke();
-        }
+        drawHorizontalGrid(ctx, padLeft, padTop, plotW, plotH, dpr);
 
         if (showPoisson) {
           ctx.save();
@@ -403,7 +369,7 @@ export function QuantumChaosLab() {
           const uv = (uMax * i) / 6;
           ctx.fillText(`u=${uv.toFixed(1)}`, toX(uv) - 14 * dpr, height - 20 * dpr);
         }
-        drawAxisLabels('Pair Correlation R₂(u)', 'Unfolded Separation u');
+        drawAxisLabels(ctx, padLeft, plotW, height, dpr, 'Pair Correlation R₂(u)', 'Unfolded Separation u');
         if (!hasRichRiemannSample) {
           drawHintPill('Hunt ≥ 40 zeros ([10–600]) to overlay Riemann R₂(u) dots');
         }

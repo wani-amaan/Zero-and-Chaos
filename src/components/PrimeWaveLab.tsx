@@ -17,6 +17,7 @@ import {
   computePrimeResonanceSpectrum,
 } from '../math/explicitFormula';
 import { useZetaStore } from '../store/useZetaStore';
+import { drawAxisLabels, drawHorizontalGrid, prepareCanvas2D } from '../utils/canvas2d';
 import { getAdaptiveDpr } from '../utils/devicePerf';
 import { ScientificPlot3D, type SurfacePlot3DData } from './ScientificPlot3D';
 
@@ -38,6 +39,8 @@ export function PrimeWaveLab() {
 
   const [isAudioPlaying, setIsAudioPlaying] = useState(false);
   const [volume, setVolume] = useState(0.18);
+  const volumeRef = useRef(volume);
+  volumeRef.current = volume;
   const synthRef = useRef<ZetaHarmonicSynth | null>(null);
 
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -71,13 +74,13 @@ export function PrimeWaveLab() {
     if (isAudioPlaying && synthRef.current) {
       synthRef.current.start(zeros, {
         count: zeroCount,
-        volume,
+        volume: volumeRef.current,
         breakRhEnabled,
         brokenZeroIndex,
         brokenSigma,
       });
     }
-  }, [isAudioPlaying, zeros, zeroCount, breakRhEnabled, brokenZeroIndex, brokenSigma, volume]);
+  }, [isAudioPlaying, zeros, zeroCount, breakRhEnabled, brokenZeroIndex, brokenSigma]);
 
   const toggleAudio = () => {
     if (!synthRef.current) return;
@@ -161,7 +164,7 @@ export function PrimeWaveLab() {
         zs,
         xLabel: 'Horizon x',
         yLabel: 'Zero Harmonics K',
-        zLabel: 'Wave ψ_K(x)',
+        zLabel: 'Wave ψₖ(x)',
         colorPalette: 'teal',
       };
     }
@@ -224,21 +227,10 @@ export function PrimeWaveLab() {
 
     if (dimMode !== '2d') return;
     const draw = () => {
-      const ctx = canvas.getContext('2d');
-      if (!ctx) return;
-      const rect = canvas.getBoundingClientRect();
       const dpr = getAdaptiveDpr(false);
-      const width = Math.max(300, Math.floor(rect.width * dpr));
-      const height = Math.max(240, Math.floor(rect.height * dpr));
-
-      if (canvas.width !== width || canvas.height !== height) {
-        canvas.width = width;
-        canvas.height = height;
-      }
-
-      ctx.clearRect(0, 0, width, height);
-      ctx.fillStyle = '#FFFFFF';
-      ctx.fillRect(0, 0, width, height);
+      const prep = prepareCanvas2D(canvas, dpr);
+      if (!prep) return;
+      const { ctx, width, height } = prep;
 
       const padLeft = 56 * dpr;
       const padRight = 22 * dpr;
@@ -246,14 +238,6 @@ export function PrimeWaveLab() {
       const padBottom = 38 * dpr;
       const plotW = width - padLeft - padRight;
       const plotH = height - padTop - padBottom;
-
-      const drawAxisLabels = (yTitle: string, xTitle: string) => {
-        ctx.fillStyle = '#475569';
-        ctx.font = `600 ${10 * dpr}px "Inter", sans-serif`;
-        ctx.fillText(yTitle, padLeft, 14 * dpr);
-        const tw = ctx.measureText(xTitle).width;
-        ctx.fillText(xTitle, padLeft + plotW - tw, height - 6 * dpr);
-      };
 
       if (viewMode === 'spectrum') {
         if (spectrumPoints.length < 2) return;
@@ -264,15 +248,7 @@ export function PrimeWaveLab() {
         const toX = (w: number) => padLeft + ((w - wMin) / Math.max(1e-6, wMax - wMin)) * plotW;
         const toY = (pw: number) => padTop + plotH - (pw / maxPow) * plotH;
 
-        ctx.strokeStyle = '#F1F5F9';
-        ctx.lineWidth = 1 * dpr;
-        for (let i = 1; i <= 4; i++) {
-          const gy = padTop + (plotH * i) / 4;
-          ctx.beginPath();
-          ctx.moveTo(padLeft, gy);
-          ctx.lineTo(padLeft + plotW, gy);
-          ctx.stroke();
-        }
+        drawHorizontalGrid(ctx, padLeft, padTop, plotW, plotH, dpr);
 
         ctx.save();
         ctx.setLineDash([4 * dpr, 4 * dpr]);
@@ -317,7 +293,7 @@ export function PrimeWaveLab() {
           const wVal = wMin + ((wMax - wMin) * i) / 4;
           ctx.fillText(`ω=${wVal.toFixed(0)}`, toX(wVal) - 14 * dpr, height - 20 * dpr);
         }
-        drawAxisLabels('Prime Spectrum S(ω)', 'Oscillation Frequency ω');
+        drawAxisLabels(ctx, padLeft, plotW, height, dpr, 'Prime Spectrum S(ω)', 'Oscillation Frequency ω');
         return;
       }
 
@@ -405,7 +381,7 @@ export function PrimeWaveLab() {
           const xVal = minX + ((maxX - minX) * i) / 4;
           ctx.fillText(`x=${xVal.toFixed(0)}`, toX(xVal) - 12 * dpr, height - 20 * dpr);
         }
-        drawAxisLabels('Chebyshev ψ(x)', 'Prime Horizon x');
+        drawAxisLabels(ctx, padLeft, plotW, height, dpr, 'Chebyshev ψ(x)', 'Prime Horizon x');
         return;
       }
 
@@ -419,15 +395,7 @@ export function PrimeWaveLab() {
       const toX = (xv: number) => padLeft + ((xv - minX) / Math.max(1e-6, maxX - minX)) * plotW;
       const toY = (yv: number) => padTop + plotH - (yv / maxErrY) * plotH;
 
-      ctx.strokeStyle = '#F1F5F9';
-      ctx.lineWidth = 1 * dpr;
-      for (let i = 1; i <= 4; i++) {
-        const gy = padTop + (plotH * i) / 4;
-        ctx.beginPath();
-        ctx.moveTo(padLeft, gy);
-        ctx.lineTo(padLeft + plotW, gy);
-        ctx.stroke();
-      }
+      drawHorizontalGrid(ctx, padLeft, padTop, plotW, plotH, dpr);
 
       ctx.save();
       ctx.setLineDash([4 * dpr, 4 * dpr]);
@@ -475,7 +443,7 @@ export function PrimeWaveLab() {
         const xVal = minX + ((maxX - minX) * i) / 4;
         ctx.fillText(`x=${xVal.toFixed(0)}`, toX(xVal) - 12 * dpr, height - 20 * dpr);
       }
-      drawAxisLabels('Absolute Error |ψ − ψₖ|', 'Prime Horizon x');
+      drawAxisLabels(ctx, padLeft, plotW, height, dpr, 'Absolute Error |ψ − ψₖ|', 'Prime Horizon x');
     };
 
     draw();
@@ -614,11 +582,17 @@ export function PrimeWaveLab() {
         <div className="px-4 py-2 border-t border-stone-100 bg-stone-50/70 flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-600">
           {dimMode === '3d' ? (
             <span className="text-slate-600">
-              {viewMode === 'staircase'
-                ? `3D Surface: Explicit prime-wave ψ_K(x) evolving across K = 1..${zeroCount} zeros`
-                : viewMode === 'error'
-                ? '3D Surface: Prime error |ψ − ψ_K| across off-line perturbation σ₁ ∈ [0.50, 0.94]'
-                : '3D Surface: Prime Fourier spectrum S(ω) sharpened across cutoff X = 80..1000'}
+              {viewMode === 'staircase' ? (
+                <>
+                  3D Surface: Explicit prime-wave ψ<sub>K</sub>(x) evolving across K = 1..{zeroCount} zeros
+                </>
+              ) : viewMode === 'error' ? (
+                <>
+                  3D Surface: Prime error |ψ − ψ<sub>K</sub>| across off-line perturbation σ<sub>1</sub> ∈ [0.50, 0.94]
+                </>
+              ) : (
+                '3D Surface: Prime Fourier spectrum S(ω) sharpened across cutoff X = 80..1000'
+              )}
             </span>
           ) : viewMode === 'spectrum' ? (
             <div className="flex flex-wrap items-center gap-4">

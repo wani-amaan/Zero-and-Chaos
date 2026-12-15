@@ -2,6 +2,22 @@ import { cAbs, zetaDetailed, type HuntedZero } from './zetaCore';
 import type { HeightScaleMode } from './zetaShader';
 import type { ViewportState } from '../store/useZetaStore';
 
+const SUPERSCRIPTS = ['⁰', '¹', '²', '³', '⁴', '⁵', '⁶', '⁷', '⁸', '⁹'];
+
+function formatSciUnicode(val: number): string {
+  if (!Number.isFinite(val)) return '∞';
+  if (val === 0) return '0';
+  const abs = Math.abs(val);
+  if (abs >= 0.01 && abs < 10000) return val.toFixed(3);
+  const exp = Math.floor(Math.log10(abs));
+  const mantissa = val / Math.pow(10, exp);
+  const expDigits = String(Math.abs(exp))
+    .split('')
+    .map((d) => SUPERSCRIPTS[Number(d)] ?? d)
+    .join('');
+  return `${mantissa.toFixed(1)} × 10${exp < 0 ? '⁻' : ''}${expDigits}`;
+}
+
 export interface ExplanationResult {
   summaryLine: string;
   whatYouSee: string;
@@ -140,7 +156,7 @@ export function generate3DLandscapeExplanation(
   ];
 
   const zeroNote = selectedZero
-    ? `Selected #${selectedZero.index} (γ = ${selectedZero.gamma.toFixed(6)}) — |ζ| check ${selectedZero.zetaResidual.toExponential(1)}.`
+    ? `Selected #${selectedZero.index} (γ = ${selectedZero.gamma.toFixed(6)}) — |ζ| check ${formatSciUnicode(selectedZero.zetaResidual)}.`
     : 'Click any 3D zero pin or hover the surface to read exact complex values.';
 
   return { summaryLine, whatYouSee, mathNotes, liveObservations, zeroNote };

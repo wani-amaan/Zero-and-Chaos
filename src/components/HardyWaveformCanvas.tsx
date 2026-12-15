@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useZetaStore } from '../store/useZetaStore';
+import { prepareCanvas2D } from '../utils/canvas2d';
+import { getAdaptiveDpr } from '../utils/devicePerf';
 
 export function HardyWaveformCanvas() {
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -24,22 +26,10 @@ export function HardyWaveformCanvas() {
     if (!canvas) return;
 
     const draw = () => {
-      const ctx = canvas.getContext('2d');
-      if (!ctx) return;
-
-      const rect = canvas.getBoundingClientRect();
-      const dpr = Math.min(window.devicePixelRatio || 1, 2);
-      const width = Math.max(300, Math.floor(rect.width * dpr));
-      const height = Math.max(200, Math.floor(rect.height * dpr));
-
-      if (canvas.width !== width || canvas.height !== height) {
-        canvas.width = width;
-        canvas.height = height;
-      }
-
-      ctx.clearRect(0, 0, width, height);
-      ctx.fillStyle = '#FFFFFF';
-      ctx.fillRect(0, 0, width, height);
+      const dpr = getAdaptiveDpr(false);
+      const prep = prepareCanvas2D(canvas, dpr, '#FFFFFF', 300, 200);
+      if (!prep) return;
+      const { ctx, width, height } = prep;
       zeroHitsRef.current = [];
 
       if (hardyCurve.length < 2) return;
@@ -248,7 +238,10 @@ export function HardyWaveformCanvas() {
           <span className="inline-block h-2.5 w-2.5 rounded-full bg-emerald-600" /> Verified Zero
         </span>
         <span className="flex items-center gap-1.5">
-          <span className="inline-block h-3 w-0 border-l border-dashed border-amber-600" /> Gram Point g_k
+          <span className="inline-block h-3 w-0 border-l border-dashed border-amber-600" /> Gram Point{' '}
+          <span>
+            g<sub>k</sub>
+          </span>
         </span>
         <span className="flex items-center gap-1.5">
           <span className="inline-block h-2.5 w-3 bg-rose-200 border border-rose-300" /> Gram Violation Band

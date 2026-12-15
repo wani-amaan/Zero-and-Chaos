@@ -226,7 +226,10 @@ export function ZetaLandscape3D() {
   useEffect(() => {
     const onFs = () => setIsFullscreen(document.fullscreenElement === sectionRef.current);
     document.addEventListener('fullscreenchange', onFs);
-    return () => document.removeEventListener('fullscreenchange', onFs);
+    return () => {
+      document.removeEventListener('fullscreenchange', onFs);
+      if (rafTouchRef.current !== null) cancelAnimationFrame(rafTouchRef.current);
+    };
   }, []);
 
   useEffect(() => {
@@ -578,8 +581,8 @@ export function ZetaLandscape3D() {
       for (let c = 0; c <= N; c++) {
         const u = c / N;
         const sigma = viewport.sigmaMin + u * (viewport.sigmaMax - viewport.sigmaMin);
-        const val = Math.abs(t) <= 600 ? zeta({ re: sigma, im: t }) : null;
-        const mag = val && Number.isFinite(val.re) && Number.isFinite(val.im) ? cAbs(val) : 1.0;
+        const val = zeta({ re: sigma, im: t });
+        const mag = Number.isFinite(val.re) && Number.isFinite(val.im) ? cAbs(val) : 1.0;
         const hNorm = evalSurfaceHeightJS(mag, scaleMode);
         pts.push({
           sigma,
@@ -624,8 +627,7 @@ export function ZetaLandscape3D() {
       return;
     }
 
-    const evalResult =
-      Math.abs(bestPt.t) <= 600 ? zetaDetailed({ re: bestPt.sigma, im: bestPt.t }) : null;
+    const evalResult = zetaDetailed({ re: bestPt.sigma, im: bestPt.t });
     setHoverPt({
       sigma: bestPt.sigma,
       t: bestPt.t,
