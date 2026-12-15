@@ -199,7 +199,7 @@ export function zeta(s: Complex): Complex {
   }
 
   // Borwein suffers alternating-sum cancellation at large |Im(s)|; switch smoothly to Euler-Maclaurin
-  if (Math.abs(s.im) > 35) {
+  if (Math.abs(s.im) > 8) {
     return zetaEulerMaclaurin(s);
   }
 
@@ -256,7 +256,7 @@ const EVEN_BERNOULLI = computeEvenBernoulli(8); // B_2 .. B_16
 
 export function zetaEulerMaclaurin(s: Complex): Complex {
   const absT = Math.abs(s.im);
-  const N = Math.max(20, Math.min(2000, Math.ceil(absT * 0.5) + 12));
+  const N = Math.max(30, Math.min(2500, Math.ceil(absT * 0.75) + 16));
 
   // Main Dirichlet partial sum up to N - 1
   let sumRe = 0;
@@ -370,8 +370,8 @@ function psiThirdDerivative(p: number): number {
  */
 export function hardyZ(t: number): number {
   const absT = Math.abs(t);
-  if (absT < 25) {
-    const zVal = zetaBorwein({ re: 0.5, im: t }, DEFAULT_BORWEIN_WEIGHTS);
+  if (absT < 400) {
+    const zVal = zeta({ re: 0.5, im: t });
     const th = riemannSiegelTheta(t);
     return Math.cos(th) * zVal.re - Math.sin(th) * zVal.im;
   }
