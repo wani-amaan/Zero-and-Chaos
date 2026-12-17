@@ -14,33 +14,44 @@ An interactive full-stack mathematical observatory exploring the **Riemann Zeta 
 
 ---
 
-## Core Laboratories
+## Observatory Tabs & How They Connect
 
-1. **Critical Strip Observatory (`3D Surface | 2D Plane` + Hardy $Z(t)$ + Anomaly Inspector):**
-   - **3D WebGL2 Landscape:** Adaptive finite-element mesh concentrating triangles around $\sigma = \frac{1}{2}$ and live hunted zeros, with 360° orbit, pinch-zoom, and derivative surface normals.
-   - **2D Domain Coloring:** Real-time WebGL2 phase-wheel (`hsl(arg ζ)`) and magnitude contours across $\mathbb{C}$, highlighting non-trivial zeros (winding $+1$), trivial zeros ($s = -2k$), and the simple pole at $s = 1$.
-   - **Hybrid Zero Hunting:** Routes searches up to `span <= 400` in browser Web Workers and spans up to `10,000` (height $t \le 100{,}000$) through the Express API (`POST /api/hunt`) using Hardy $Z(t)$, Brent root-finding, and closed-contour winding verification.
+All five laboratories share the same live TypeScript numerical engine and Zustand store (`useZetaStore`):
 
-2. **Prime Wave & Break-RH Lab ($\psi_K(x)$ Wave | Error & Break-RH | Prime → Zeros):**
-   - Dynamically sieves primes (`sievePrimes`) and reconstructs Chebyshev's $\psi(x)$ directly from hunted Riemann zeros with optional Lanczos Gibbs-smoothing.
-   - **Counterfactual Break-RH Simulator:** Perturbs a zero off $\mathrm{Re}(s) = 0.5$ to illustrate hypothetical $O(x^\beta)$ prime-error instability vs. von Koch's $O(\sqrt{x}\ln^2 x)$ bound.
-   - **Prime → Zeros Fourier Spectrum:** Computes $S(\omega)$ solely from Sieve prime powers to reveal spectral resonance peaks emerging at Riemann zero heights $\gamma_k$.
-   - **Web Audio Harmonic Synth:** Synthesizes zero frequencies in real time via Web Audio with dynamic compression and Break-RH harmonic distortion.
+> **Pipeline Loop:** **Tab 1** hunts live $\zeta(s)$ zeros $\rightarrow$ **Tab 5** shows those zeros building real primes (`2, 3, 5, 7…`) $\leftrightarrow$ **Tab 2** stress-tests prime error via Break-RH & audio synthesis $\rightarrow$ **Tab 3** compares zero spacings to quantum chaos (GUE) $\rightarrow$ **Tab 4** uses early prime harmonics (`2, 3, 5`) in a causal ML benchmark.
 
-3. **Quantum Chaos & GUE Lab (Spacing $P(s)$ | Pair $R_2(u)$ | Spectrum):**
-   - Generates live complex Hermitian GUE random matrices via Box–Muller sampling and diagonalizes them with a pure TypeScript complex Hermitian Jacobi eigenvalue solver.
-   - Unfolds GUE eigenvalues (Wigner semicircle CDF) and Riemann zeros (Riemann–von Mangoldt $\overline{N}(T)$) to compare empirical $P(s)$ and Montgomery–Odlyzko pair correlation $R_2(u) = 1 - \left(\frac{\sin(\pi u)}{\pi u}\right)^2$ against uncorrelated Poisson statistics.
+### Tab 1 — Critical Strip Observatory
+*File: `ZetaLandscape3D.tsx`, `ZetaDomain2D.tsx`, `HardyWaveformCanvas.tsx`, `AnomalyInspector.tsx`*
+* **What it does:** Serves as the live computational engine and complex-plane inspector for $\zeta(\sigma + it)$ across the critical strip $0 < \mathrm{Re}(s) < 1$.
+* **3D WebGL2 Landscape:** Renders an adaptive finite-element mesh concentrating triangles along $\sigma = \frac{1}{2}$ and live hunted zeros, with 360° orbit, pinch-zoom, and derivative surface normals.
+* **2D Domain Coloring:** Real-time WebGL2 phase-wheel (`hsl(arg ζ)`) and magnitude contours across $\mathbb{C}$, highlighting non-trivial zeros (winding $+1$), trivial zeros ($s = -2k$), and the simple pole at $s = 1$.
+* **Hybrid Zero Hunting & Diagnostics:** Routes intervals up to `span <= 400` in browser Web Workers and spans up to `10,000` ($t \le 100{,}000$) via Express (`POST /api/hunt`), locating zeros via Hardy $Z(t)$ + Brent root-finding, verifying closed-contour winding, and surfacing runtime reliability diagnostics.
 
-4. **AI Intelligence & Validation Lab (MLP Predictor | Anomaly Forest | Chaos K-Means):**
-   - **Residual Adam MLP:** Learns zero-height corrections using causal lag residuals and prime-phase harmonics, verifying held-out predictions against Hardy $Z(t)$ and Brent root-finding.
-   - **Isolation Forest:** Scores consecutive zero spacings across local features to flag compressed Lehmer-like near-misses and wide voids.
-   - **Unsupervised K-Means:** Clusters spectral windows by Oganesyan–Huse spacing ratio $\langle \tilde{r} \rangle$, variance, and lag-1 correlation across GUE matrices, Poisson levels, and Riemann zeros.
-   - Includes an offline `python-flint` / scikit-learn research companion in `ml-research/`.
+### Tab 2 — Prime Wave & Break-RH Lab
+*File: `PrimeWaveLab.tsx`, `explicitFormula.ts`, `zetaSynth.ts`*
+* **What it does:** Explores the analytical Explicit Formula bridge between hunted zeros and prime numbers, plus counterfactual failure modes.
+* **$\psi_K(x)$ Wave & Error vs. von Koch Bound:** Dynamically sieves primes (`sievePrimes`) to compare exact $\psi(x)$ against the zero-sum reconstruction and theoretical bound $O(\sqrt{x}\ln^2 x)$.
+* **Counterfactual Break-RH Simulator:** Moves a zero off $\mathrm{Re}(s) = 0.5$ to $\sigma > 0.5$ (synced live with Tab 5 via `useZetaStore`) to demonstrate hypothetical $O(x^\beta)$ prime-error instability.
+* **Prime → Zeros Spectrum & Audio Synth:** Computes $S(\omega)$ solely from prime powers so peaks emerge at zero heights $\gamma_k$, alongside a Web Audio API harmonic synthesizer with dynamic compression.
 
-5. **Primes vs. Riemann Showcase (`2D Comparison` | `3D WebGL2 Emergence`):**
-   - **Accessible Dual-Line Visualization:** Places **True Primes** (live Sieve impulses and exact staircase $\psi(x)$ with labeled vertical markers at `2, 3, 5, 7, 11…`) directly against the **Riemann Zero Wave** computed purely from hunted $\zeta(s)$ zeros.
-   - **Dual Zero Source:** Runs either in **Standalone (`0 → Limit`)** mode via an independent background Web Worker with math-derived Nyquist scaling (or custom `xMax` / `tMax` inputs), or in **Sync with Tab 1** mode mirroring live Observatory hunts and shared Break-RH perturbations.
-   - **3D WebGL2 Emergence Surface:** Plots prime-resonance ridges accumulating across zero depth $K$ directly over glowing True Prime beacon pillars, alongside a compact Bernhard Riemann plaque and live $\langle \tilde{r} \rangle$ cross-tab link.
+### Tab 3 — Quantum Chaos & GUE Lab
+*File: `QuantumChaosLab.tsx`, `quantumChaos.ts`*
+* **What it does:** Tests the Montgomery–Odlyzko hypothesis linking Riemann zero statistics to eigenvalues of chaotic quantum systems.
+* **Live Random Matrix Solver:** Generates complex Hermitian GUE matrices via Box–Muller sampling and diagonalizes them with a pure TypeScript complex Hermitian Jacobi eigenvalue solver.
+* **Unfolding, $P(s)$ & Pair Correlation $R_2(u)$:** Unfolds both GUE eigenvalues (Wigner semicircle CDF) and Tab 1's live Riemann zeros (Riemann–von Mangoldt $\overline{N}(T)$) to compare nearest-neighbor spacing $P(s)$ and $R_2(u) = 1 - \left(\frac{\sin(\pi u)}{\pi u}\right)^2$ against uncorrelated Poisson controls.
+
+### Tab 4 — AI Intelligence & Validation Lab
+*File: `AILab.tsx`, `aiValidation.ts`*
+* **What it does:** Evaluates machine learning and anomaly-detection algorithms strictly against verified numerical properties rather than black-box claims.
+* **Causal Residual Adam MLP:** Predicts zero-height corrections from lag residuals and prime-phase harmonics (`p = 2, 3, 5`) on disjoint train/test splits, strictly verifying held-out guesses via Hardy $Z(t)$ + Brent root-finding.
+* **Isolation Forest & Unsupervised K-Means:** Scores consecutive zero spacings to flag compressed Lehmer-like near-misses and wide voids, and clusters spectral windows by Oganesyan–Huse spacing ratio $\langle \tilde{r} \rangle$, variance, and lag-1 correlation across GUE, Poisson, and Zeta windows.
+
+### Tab 5 — Primes vs. Riemann Showcase
+*File: `PrimeDualityLab.tsx`, `PrimeEmergence3D.tsx`, `RiemannPlaque.tsx`*
+* **What it does:** An accessible visual centerpiece built for both researchers and non-mathematicians, placing **True Primes** (live Sieve of Eratosthenes) directly alongside **Riemann's Zero Wave** (built strictly from $\zeta(s)$ zeros with zero prime data input).
+* **2D Prime Spikes & Counter (`2, 3, 5, 7…`):** Highlights exact prime markers with glowing emerald lock-on badges (`✓2, ✓3, ✓5, ✓7…`), composite valleys, a live **Primes Detected** status strip, a **4-Step Guided Tour** (`0 Zeros → 8 Zeros → Full Lock-On → Break Riemann!`), and an animated `0 → N` zero sweep.
+* **3D WebGL2 Emergence Surface:** Plots prime-resonance ridges accumulating across zero depth $K$ on a high-contrast observatory stage with glowing gold True Prime beacon pillars.
+* **Dual-Source Engine (`Standalone` & `Sync Tab 1`):** Runs independently from $t = 0$ via its own background Web Worker (with free `xMax`/`tMax` inputs or wave-derived Nyquist scaling) without overwriting Tab 1, or syncs live to Tab 1 hunts, Tab 2 Break-RH state, and Tab 3's live $\langle \tilde{r} \rangle$ spacing ratio—paired with an 1863 Bernhard Riemann portrait plaque (`public/riemann.jpg`).
 
 ---
 
@@ -63,6 +74,8 @@ Zero-and-Chaos/
 ├── Dockerfile                     # Multi-stage production container (Vite dist + esbuild server)
 ├── docker-compose.yml             # Local containerized stack on port 3000
 ├── render.yaml                    # Render Blueprint deployment config
+├── public/
+│   └── riemann.jpg                # Public-domain 1863 Göttingen portrait of Bernhard Riemann
 ├── audit/                         # Machine-readable Arb benchmarks, 214-zero certificate, GUE & AI reports
 ├── ml-research/                   # Python Arb 120-digit benchmarks & scikit-learn companion scripts
 ├── scripts/                       # Verification suites (verify-audit, checkpoints 3-5, build-audit-report)
@@ -86,12 +99,12 @@ Zero-and-Chaos/
         ├── ZetaDomain2D.tsx       # Interactive 2D phase-colored complex plane
         ├── HardyWaveformCanvas.tsx# Windowed Hardy Z(t) trace synced with selected zero
         ├── AnomalyInspector.tsx   # Paginated zero catalog, Lehmer/Gram diagnostics & reliability badge
-        ├── PrimeWaveLab.tsx       # Explicit formula wave, Break-RH simulator & audio synth UI
-        ├── QuantumChaosLab.tsx    # GUE spacing P(s), Montgomery R2(u), Wigner semicircle & ladders
-        ├── AILab.tsx              # MLP loss + verification table, Anomaly Forest, K-Means plot
-        ├── PrimeDualityLab.tsx    # 5th Tab: Standalone & Linked 2D/3D Primes vs. Riemann showcase
-        ├── PrimeEmergence3D.tsx   # WebGL2 3D prime-emergence ridges & prime beacon pillars
-        ├── RiemannPlaque.tsx      # Engraved Bernhard Riemann SVG portrait & satirical 1859 caption
+        ├── PrimeWaveLab.tsx       # Tab 2: Explicit formula wave, Break-RH simulator & audio synth UI
+        ├── QuantumChaosLab.tsx    # Tab 3: GUE spacing P(s), Montgomery R2(u), Wigner semicircle & ladders
+        ├── AILab.tsx              # Tab 4: MLP loss + verification table, Anomaly Forest, K-Means plot
+        ├── PrimeDualityLab.tsx    # Tab 5: Standalone & Linked 2D/3D Primes vs. Riemann showcase
+        ├── PrimeEmergence3D.tsx   # WebGL2 3D prime-emergence ridges & gold prime beacon pillars
+        ├── RiemannPlaque.tsx      # Bernhard Riemann portrait plaque & satirical 1859 lab caption
         └── TheoryReferencePanel.tsx
 ```
 
