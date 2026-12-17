@@ -2,7 +2,7 @@ import { create } from 'zustand';
 import type { HuntResult } from '../math/zetaCore';
 import type { WorkerRequest, WorkerResponse } from '../workers/mathWorker';
 
-export type LabTab = 'observatory' | 'prime-wave' | 'quantum-chaos' | 'ai-lab';
+export type LabTab = 'observatory' | 'prime-wave' | 'quantum-chaos' | 'ai-lab' | 'prime-duality';
 export type ViewMode = '3d' | '2d';
 
 export const MAX_HUNT_SPAN = 10000;
@@ -47,6 +47,11 @@ interface ZetaStoreState {
   borweinWeightsGpu: number[];
   selectedZeroIndex: number | null;
   setSelectedZeroIndex: (idx: number | null) => void;
+
+  breakRhEnabled: boolean;
+  brokenSigma: number;
+  setBreakRhEnabled: (enabled: boolean) => void;
+  setBrokenSigma: (sigma: number) => void;
 
   initWorkerAndRun: () => void;
   runHunt: (tMin?: number, tMax?: number, threshold?: number) => void;
@@ -221,6 +226,11 @@ export const useZetaStore = create<ZetaStoreState>((set, get) => ({
   borweinWeightsGpu: [],
   selectedZeroIndex: null,
   setSelectedZeroIndex: (selectedZeroIndex) => set({ selectedZeroIndex }),
+
+  breakRhEnabled: false,
+  brokenSigma: 0.82,
+  setBreakRhEnabled: (breakRhEnabled) => set({ breakRhEnabled }),
+  setBrokenSigma: (brokenSigma) => set({ brokenSigma }),
 
   initWorkerAndRun: () => {
     const state = get();

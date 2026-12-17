@@ -24,7 +24,7 @@ import { ScientificPlot3D, type SurfacePlot3DData } from './ScientificPlot3D';
 type PrimeViewMode = 'staircase' | 'error' | 'spectrum';
 
 export function PrimeWaveLab() {
-  const { huntResult, runHunt, isComputing, selectedZeroIndex } = useZetaStore();
+  const { huntResult, runHunt, isComputing, selectedZeroIndex, breakRhEnabled, brokenSigma, setBreakRhEnabled, setBrokenSigma } = useZetaStore();
 
   const zeros = huntResult?.zeros ?? [];
   const maxAvailableZeros = Math.max(1, zeros.length);
@@ -34,8 +34,6 @@ export function PrimeWaveLab() {
   const [xMax, setXMax] = useState(80);
   const [zeroCount, setZeroCount] = useState(Math.min(45, maxAvailableZeros));
   const [lanczosSmoothing, setLanczosSmoothing] = useState(false);
-  const [breakRhEnabled, setBreakRhEnabled] = useState(false);
-  const [brokenSigma, setBrokenSigma] = useState(0.82);
 
   const [isAudioPlaying, setIsAudioPlaying] = useState(false);
   const [volume, setVolume] = useState(0.18);

@@ -3,6 +3,7 @@ import { AILab } from './components/AILab';
 import { AnomalyInspector } from './components/AnomalyInspector';
 import { FormulaHeader } from './components/FormulaHeader';
 import { HardyWaveformCanvas } from './components/HardyWaveformCanvas';
+import { PrimeDualityLab } from './components/PrimeDualityLab';
 import { PrimeWaveLab } from './components/PrimeWaveLab';
 import { QuantumChaosLab } from './components/QuantumChaosLab';
 import { TheoryReferencePanel } from './components/TheoryReferencePanel';
@@ -41,6 +42,8 @@ export default function App() {
         {activeTab === 'quantum-chaos' && <QuantumChaosLab />}
 
         {activeTab === 'ai-lab' && <AILab />}
+
+        {activeTab === 'prime-duality' && <PrimeDualityLab />}
       </main>
     </div>
   );

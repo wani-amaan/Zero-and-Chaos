@@ -1,7 +1,7 @@
 import { useEffect, useRef } from 'react';
 import katex from 'katex';
 import 'katex/dist/katex.min.css';
-import { Activity, Compass, Sparkles, Waves } from 'lucide-react';
+import { Activity, Compass, Crown, Sparkles, Waves } from 'lucide-react';
 import { useZetaStore, type LabTab } from '../store/useZetaStore';
 import { ScientificNumber } from './ScientificNumber';
 
@@ -20,6 +20,7 @@ const TABS: Array<{ id: LabTab; label: string; icon: typeof Compass }> = [
   { id: 'prime-wave', label: 'Prime Wave & Break-RH', icon: Waves },
   { id: 'quantum-chaos', label: 'Quantum Chaos & GUE', icon: Activity },
   { id: 'ai-lab', label: 'AI Intelligence Lab', icon: Sparkles },
+  { id: 'prime-duality', label: 'Primes vs. Riemann', icon: Crown },
 ];
 
 export function FormulaHeader() {
