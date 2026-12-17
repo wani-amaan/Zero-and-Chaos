@@ -1,6 +1,7 @@
 # Zero & Chaos (`ZETA-LAB`)
 
 [![Live Observatory](https://img.shields.io/badge/Live_Demo-Render-059669?style=for-the-badge&logo=render&logoColor=white)](https://zero-and-chaos.onrender.com)
+[![DeepWiki](https://img.shields.io/badge/DeepWiki-Docs-4F46E5?style=for-the-badge&logo=readthedocs&logoColor=white)](https://deepwiki.com/wani-amaan/Zero-and-Chaos)
 [![React 18](https://img.shields.io/badge/React-18-2563EB?style=for-the-badge&logo=react&logoColor=white)](https://react.dev)
 [![TypeScript](https://img.shields.io/badge/TypeScript-Strict-1D4ED8?style=for-the-badge&logo=typescript&logoColor=white)](https://www.typescriptlang.org)
 [![WebGL2](https://img.shields.io/badge/WebGL2-GLSL_300_es-0D9488?style=for-the-badge&logo=webgl&logoColor=white)](https://registry.khronos.org/webgl/specs/latest/2.0/)
