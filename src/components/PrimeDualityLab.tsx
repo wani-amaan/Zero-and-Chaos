@@ -217,7 +217,6 @@ export function PrimeDualityLab() {
     })();
   };
 
-  // Run initial standalone 0 -> Limit sweep on mount
   useEffect(() => {
     const initialT = computeAutoZeroLimit(25 * 2);
     setStandaloneLimitT(initialT);
@@ -226,7 +225,6 @@ export function PrimeDualityLab() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // Recompute Nyquist auto limit when xMax changes in auto mode
   useEffect(() => {
     if (!autoLimit) return;
     const nextT = Math.min(MAX_HUNT_HEIGHT, computeAutoZeroLimit(xMax * 2));
@@ -251,20 +249,23 @@ export function PrimeDualityLab() {
     activeZeros.length > 0 &&
     (tab1TMin > 16 || activeZeros[0].gamma > 18);
 
-  // Sync zeroCount safely whenever activeZeros changes
+  const prevLenRef = useRef<number>(0);
   useEffect(() => {
     if (activeZeros.length === 0) {
       setZeroCount(0);
       setIsPlayingSweep(false);
+      prevLenRef.current = 0;
       return;
     }
-    setZeroCount((prev) => (prev === 0 || prev > activeZeros.length ? activeZeros.length : prev));
-  }, [activeZeros]);
+    if (prevLenRef.current === 0 || zeroCount > activeZeros.length) {
+      setZeroCount(activeZeros.length);
+    }
+    prevLenRef.current = activeZeros.length;
+  }, [activeZeros, zeroCount]);
 
-  // Animated K = 0 -> N sweep timer
   useEffect(() => {
     if (!isPlayingSweep || activeZeros.length === 0) return;
-    const stepSize = Math.max(1, Math.ceil(activeZeros.length / 70));
+    const stepSize = Math.max(1, Math.ceil(activeZeros.length / 65));
     const timer = window.setInterval(() => {
       setZeroCount((prev) => {
         if (prev >= activeZeros.length) {
@@ -273,7 +274,7 @@ export function PrimeDualityLab() {
         }
         return Math.min(activeZeros.length, prev + stepSize);
       });
-    }, 55);
+    }, 65);
     return () => window.clearInterval(timer);
   }, [isPlayingSweep, activeZeros.length]);
 
@@ -350,14 +351,45 @@ export function PrimeDualityLab() {
     [primeTables, activeZeros, xMax, zeroCount, breakRhEnabled, brokenSigma, lanczosSmoothing]
   );
 
+  // Per-prime lock-on map so both the 2D badges and Live Prime Strip light up in real time!
+  const lockedPrimeStatus = useMemo(() => {
+    const pts = peakWave.points;
+    const status = new Map<number, { locked: boolean; peakVal: number; peakX: number }>();
+    if (pts.length < 2) return status;
+
+    let maxRiemann = 1;
+    for (const pt of pts) {
+      if (pt.riemannPeakRH > maxRiemann) maxRiemann = pt.riemannPeakRH;
+    }
+    const threshold = Math.max(1.8, maxRiemann * 0.22);
+
+    for (const p of primesInRange) {
+      let bestY = -Infinity;
+      let bestX = p;
+      for (const pt of pts) {
+        if (Math.abs(pt.x - p) <= 0.3) {
+          if (pt.riemannPeakRH > bestY) {
+            bestY = pt.riemannPeakRH;
+            bestX = pt.x;
+          }
+        }
+      }
+      status.set(p, {
+        locked: zeroCount > 0 && bestY > threshold,
+        peakVal: bestY,
+        peakX: bestX,
+      });
+    }
+    return status;
+  }, [peakWave.points, primesInRange, zeroCount]);
+
   const meanSpacingRatio = useMemo(() => computeMeanSpacingRatio(activeZeros), [activeZeros]);
 
-  // Build 3D surface data (WebGL2 PrimeEmergence3D)
   const surface3D = useMemo(() => {
     if (dimMode !== '3d') return null;
 
     const maxK = Math.max(2, zeroCount);
-    const kSteps = Math.min(24, Math.max(4, maxK + 1));
+    const kSteps = Math.min(26, Math.max(4, maxK + 1));
     const ks: number[] = [];
     for (let i = 0; i < kSteps; i++) {
       const val = Math.round((i / (kSteps - 1)) * maxK);
@@ -365,7 +397,7 @@ export function PrimeDualityLab() {
     }
     if (ks.length < 2) ks.push(maxK);
 
-    const xSamples = 140;
+    const xSamples = 150;
     let xs: number[] = [];
     const zs: number[][] = [];
     let trueTopCurve: number[] = [];
@@ -446,7 +478,7 @@ export function PrimeDualityLab() {
     brokenSigma,
   ]);
 
-  // Render crisp 2D comparison canvas
+  // High-impact 2D Canvas render pass
   useEffect(() => {
     const canvas = canvas2dRef.current;
     if (!canvas || dimMode !== '2d') return;
@@ -459,8 +491,8 @@ export function PrimeDualityLab() {
 
       const padLeft = 56 * dpr;
       const padRight = 24 * dpr;
-      const padTop = 36 * dpr;
-      const padBottom = 42 * dpr;
+      const padTop = 42 * dpr;
+      const padBottom = 46 * dpr;
       const plotW = width - padLeft - padRight;
       const plotH = height - padTop - padBottom;
 
@@ -471,60 +503,62 @@ export function PrimeDualityLab() {
         if (pts.length < 2) return;
 
         let minY = -2;
-        let maxY = Math.max(4, peakWave.maxPeak * 1.12);
+        let maxY = Math.max(4, peakWave.maxPeak * 1.14);
         for (const p of pts) {
           if (p.riemannPeakRH < minY) minY = p.riemannPeakRH;
           if (breakRhEnabled && p.riemannPeakBroken < minY) minY = p.riemannPeakBroken;
           if (breakRhEnabled && p.riemannPeakBroken > maxY) maxY = p.riemannPeakBroken;
         }
-        minY = Math.max(-maxY * 0.45, minY - 0.6);
+        minY = Math.max(-maxY * 0.4, minY - 0.6);
 
         const toY = (yv: number) =>
           padTop + plotH - ((yv - minY) / Math.max(1e-6, maxY - minY)) * plotH;
 
         drawHorizontalGrid(ctx, padLeft, padTop, plotW, plotH, dpr);
 
-        // Zero & y=1 baseline
         const yZero = toY(0);
         ctx.strokeStyle = '#94A3B8';
-        ctx.lineWidth = 1.1 * dpr;
+        ctx.lineWidth = 1.2 * dpr;
         ctx.beginPath();
         ctx.moveTo(padLeft, yZero);
         ctx.lineTo(padLeft + plotW, yZero);
         ctx.stroke();
 
-        // Prime power minor ticks when zoomed in
-        if (xMax <= 42) {
-          ctx.save();
-          ctx.setLineDash([2 * dpr, 4 * dpr]);
-          ctx.strokeStyle = 'rgba(100, 116, 139, 0.35)';
-          ctx.lineWidth = 1 * dpr;
-          ctx.font = `500 ${9 * dpr}px "JetBrains Mono", monospace`;
-          ctx.fillStyle = '#64748B';
+        // When zoomed in, subtly label composite numbers at the zero baseline to contrast with Prime Spikes
+        if (xMax <= 32) {
+          ctx.font = `500 ${9.5 * dpr}px "JetBrains Mono", monospace`;
+          ctx.fillStyle = '#94A3B8';
           for (let n = 4; n <= xMax; n++) {
-            const detail = isPrimePowerDetail(n);
-            if (!detail) continue;
-            const px = toX(n);
-            ctx.beginPath();
-            ctx.moveTo(px, padTop + 14 * dpr);
-            ctx.lineTo(px, padTop + plotH);
-            ctx.stroke();
-            ctx.fillText(detail, px - 10 * dpr, padTop + plotH - 6 * dpr);
+            if (primesInRange.includes(n)) continue;
+            const pp = isPrimePowerDetail(n);
+            const nx = toX(n);
+            if (pp) {
+              ctx.save();
+              ctx.setLineDash([2 * dpr, 4 * dpr]);
+              ctx.strokeStyle = 'rgba(100, 116, 139, 0.32)';
+              ctx.beginPath();
+              ctx.moveTo(nx, padTop + 14 * dpr);
+              ctx.lineTo(nx, padTop + plotH);
+              ctx.stroke();
+              ctx.restore();
+            }
+            ctx.fillText(String(n), nx - (n >= 10 ? 5.5 : 3) * dpr, padTop + plotH - 5 * dpr);
           }
-          ctx.restore();
         }
 
-        // True Prime Vertical Markers (2, 3, 5, 7, 11...)
+        // True Prime vertical guide lines + live Emerald/Amber top badges
         let lastLabelPx = -1e9;
-        const minLabelGap = 24 * dpr;
+        const minLabelGap = 30 * dpr;
         ctx.font = `700 ${10 * dpr}px "JetBrains Mono", monospace`;
 
         for (const p of primesInRange) {
           const px = toX(p);
+          const locked = lockedPrimeStatus.get(p)?.locked ?? false;
+
           ctx.save();
           ctx.setLineDash([3.5 * dpr, 3.5 * dpr]);
-          ctx.strokeStyle = 'rgba(217, 119, 6, 0.45)';
-          ctx.lineWidth = 1.15 * dpr;
+          ctx.strokeStyle = locked ? 'rgba(5, 150, 105, 0.42)' : 'rgba(217, 119, 6, 0.42)';
+          ctx.lineWidth = 1.2 * dpr;
           ctx.beginPath();
           ctx.moveTo(px, padTop);
           ctx.lineTo(px, padTop + plotH);
@@ -532,16 +566,16 @@ export function PrimeDualityLab() {
           ctx.restore();
 
           if (px - lastLabelPx >= minLabelGap) {
-            const label = String(p);
-            const bw = (label.length * 6.5 + 8) * dpr;
-            ctx.fillStyle = '#FEF3C7';
-            ctx.strokeStyle = '#F59E0B';
-            ctx.lineWidth = 1 * dpr;
-            ctx.fillRect(px - bw * 0.5, padTop - 22 * dpr, bw, 15 * dpr);
-            ctx.strokeRect(px - bw * 0.5, padTop - 22 * dpr, bw, 15 * dpr);
+            const label = locked ? `✓${p}` : String(p);
+            const bw = (label.length * 6.4 + 10) * dpr;
+            ctx.fillStyle = locked ? '#D1FAE5' : '#FEF3C7';
+            ctx.strokeStyle = locked ? '#059669' : '#F59E0B';
+            ctx.lineWidth = 1.2 * dpr;
+            ctx.fillRect(px - bw * 0.5, padTop - 25 * dpr, bw, 17 * dpr);
+            ctx.strokeRect(px - bw * 0.5, padTop - 25 * dpr, bw, 17 * dpr);
 
-            ctx.fillStyle = '#92400E';
-            ctx.fillText(label, px - (label.length * 3.1) * dpr, padTop - 11 * dpr);
+            ctx.fillStyle = locked ? '#065F46' : '#92400E';
+            ctx.fillText(label, px - (label.length * 3.1) * dpr, padTop - 13 * dpr);
             lastLabelPx = px;
           }
         }
@@ -555,10 +589,9 @@ export function PrimeDualityLab() {
           else ctx.lineTo(x, y);
         });
         ctx.strokeStyle = '#D97706';
-        ctx.lineWidth = 2.0 * dpr;
+        ctx.lineWidth = 2.2 * dpr;
         ctx.stroke();
 
-        // Subtle fill under true prime impulses
         ctx.beginPath();
         ctx.moveTo(toX(pts[0].x), yZero);
         for (const p of pts) {
@@ -566,7 +599,7 @@ export function PrimeDualityLab() {
         }
         ctx.lineTo(toX(pts[pts.length - 1].x), yZero);
         ctx.closePath();
-        ctx.fillStyle = 'rgba(217, 119, 6, 0.11)';
+        ctx.fillStyle = 'rgba(245, 158, 11, 0.14)';
         ctx.fill();
 
         // Line 3 (optional): Break-RH diverged curve
@@ -579,11 +612,24 @@ export function PrimeDualityLab() {
             else ctx.lineTo(x, y);
           });
           ctx.strokeStyle = '#E11D48';
-          ctx.lineWidth = 1.75 * dpr;
+          ctx.lineWidth = 2.0 * dpr;
           ctx.stroke();
         }
 
-        // Line 2: Riemann Zero Wave psi'(x)
+        // Line 2: Riemann Zero Wave with gradient glow ribbon
+        const blueGrad = ctx.createLinearGradient(0, padTop, 0, yZero);
+        blueGrad.addColorStop(0, 'rgba(37, 99, 235, 0.24)');
+        blueGrad.addColorStop(1, 'rgba(37, 99, 235, 0.02)');
+        ctx.beginPath();
+        ctx.moveTo(toX(pts[0].x), yZero);
+        for (const p of pts) {
+          ctx.lineTo(toX(p.x), toY(Math.max(0, p.riemannPeakRH)));
+        }
+        ctx.lineTo(toX(pts[pts.length - 1].x), yZero);
+        ctx.closePath();
+        ctx.fillStyle = blueGrad;
+        ctx.fill();
+
         ctx.beginPath();
         pts.forEach((p, idx) => {
           const x = toX(p.x);
@@ -592,17 +638,36 @@ export function PrimeDualityLab() {
           else ctx.lineTo(x, y);
         });
         ctx.strokeStyle = '#2563EB';
-        ctx.lineWidth = 2.15 * dpr;
+        ctx.lineWidth = 2.5 * dpr;
         ctx.stroke();
 
-        // Y-axis & X-axis labels
+        // Glowing emerald lock-on halos on peak summits
+        for (const p of primesInRange) {
+          const info = lockedPrimeStatus.get(p);
+          if (!info?.locked) continue;
+          const sx = toX(info.peakX);
+          const sy = toY(info.peakVal);
+          ctx.fillStyle = 'rgba(16, 185, 129, 0.28)';
+          ctx.beginPath();
+          ctx.arc(sx, sy, 8 * dpr, 0, Math.PI * 2);
+          ctx.fill();
+
+          ctx.fillStyle = '#059669';
+          ctx.strokeStyle = '#FFFFFF';
+          ctx.lineWidth = 1.4 * dpr;
+          ctx.beginPath();
+          ctx.arc(sx, sy, 4 * dpr, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+        }
+
         ctx.fillStyle = '#64748B';
         ctx.font = `${10 * dpr}px "JetBrains Mono", monospace`;
         ctx.fillText(maxY.toFixed(1), 8 * dpr, padTop + 10 * dpr);
         ctx.fillText('0.0', 14 * dpr, yZero + 3 * dpr);
         for (let i = 0; i <= 5; i++) {
           const xv = xMin + ((xMax - xMin) * i) / 5;
-          ctx.fillText(xv.toFixed(0), toX(xv) - 6 * dpr, height - 21 * dpr);
+          ctx.fillText(xv.toFixed(0), toX(xv) - 6 * dpr, height - 22 * dpr);
         }
         drawAxisLabels(
           ctx,
@@ -611,7 +676,7 @@ export function PrimeDualityLab() {
           height,
           dpr,
           "Prime Resonance ψ'(x)",
-          'Real Number Line x (Amber Badges = Exact Primes)'
+          'Real Number Line x (Green ✓ = Riemann Wave Locked Onto Exact Prime)'
         );
         return;
       }
@@ -640,9 +705,8 @@ export function PrimeDualityLab() {
 
       drawHorizontalGrid(ctx, padLeft, padTop, plotW, plotH, dpr);
 
-      // True Prime vertical markers
       let lastLabelPx = -1e9;
-      const minLabelGap = 24 * dpr;
+      const minLabelGap = 28 * dpr;
       ctx.font = `700 ${10 * dpr}px "JetBrains Mono", monospace`;
       for (const p of primesInRange) {
         const px = toX(p);
@@ -662,15 +726,14 @@ export function PrimeDualityLab() {
           ctx.fillStyle = '#FEF3C7';
           ctx.strokeStyle = '#F59E0B';
           ctx.lineWidth = 1 * dpr;
-          ctx.fillRect(px - bw * 0.5, padTop - 22 * dpr, bw, 15 * dpr);
-          ctx.strokeRect(px - bw * 0.5, padTop - 22 * dpr, bw, 15 * dpr);
+          ctx.fillRect(px - bw * 0.5, padTop - 25 * dpr, bw, 17 * dpr);
+          ctx.strokeRect(px - bw * 0.5, padTop - 25 * dpr, bw, 17 * dpr);
           ctx.fillStyle = '#92400E';
-          ctx.fillText(label, px - (label.length * 3.1) * dpr, padTop - 11 * dpr);
+          ctx.fillText(label, px - (label.length * 3.1) * dpr, padTop - 13 * dpr);
           lastLabelPx = px;
         }
       }
 
-      // Smooth y = x reference line
       ctx.save();
       ctx.setLineDash([4 * dpr, 4 * dpr]);
       ctx.strokeStyle = '#CBD5E1';
@@ -681,7 +744,6 @@ export function PrimeDualityLab() {
       ctx.stroke();
       ctx.restore();
 
-      // Line 1: True Prime Staircase psi(x)
       ctx.beginPath();
       pts.forEach((p, idx) => {
         const px = toX(p.x);
@@ -690,7 +752,7 @@ export function PrimeDualityLab() {
         else ctx.lineTo(px, py);
       });
       ctx.strokeStyle = '#D97706';
-      ctx.lineWidth = 2.2 * dpr;
+      ctx.lineWidth = 2.4 * dpr;
       ctx.stroke();
 
       if (breakRhEnabled) {
@@ -702,11 +764,10 @@ export function PrimeDualityLab() {
           else ctx.lineTo(px, py);
         });
         ctx.strokeStyle = '#E11D48';
-        ctx.lineWidth = 1.85 * dpr;
+        ctx.lineWidth = 2.0 * dpr;
         ctx.stroke();
       }
 
-      // Line 2: Riemann Wave Reconstruction
       ctx.beginPath();
       pts.forEach((p, idx) => {
         const px = toX(p.x);
@@ -715,7 +776,7 @@ export function PrimeDualityLab() {
         else ctx.lineTo(px, py);
       });
       ctx.strokeStyle = '#2563EB';
-      ctx.lineWidth = 2.0 * dpr;
+      ctx.lineWidth = 2.2 * dpr;
       ctx.stroke();
 
       ctx.fillStyle = '#64748B';
@@ -724,7 +785,7 @@ export function PrimeDualityLab() {
       ctx.fillText(minY.toFixed(0), 10 * dpr, padTop + plotH);
       for (let i = 0; i <= 5; i++) {
         const xv = xMin + ((xMax - xMin) * i) / 5;
-        ctx.fillText(xv.toFixed(0), toX(xv) - 6 * dpr, height - 21 * dpr);
+        ctx.fillText(xv.toFixed(0), toX(xv) - 6 * dpr, height - 22 * dpr);
       }
       drawAxisLabels(
         ctx,
@@ -732,7 +793,7 @@ export function PrimeDualityLab() {
         plotW,
         height,
         dpr,
-        'Chebyshev Staircase ψ(x)',
+        'Prime Counter ψ(x)',
         'Real Number Line x (True Primes vs. Riemann Zero Wave)'
       );
     };
@@ -741,7 +802,7 @@ export function PrimeDualityLab() {
     const ro = new ResizeObserver(draw);
     ro.observe(canvas);
     return () => ro.disconnect();
-  }, [dimMode, plotKind, peakWave, staircaseWave, primesInRange, xMax, breakRhEnabled]);
+  }, [dimMode, plotKind, peakWave, staircaseWave, primesInRange, lockedPrimeStatus, xMax, breakRhEnabled]);
 
   const update2DHover = (clientX: number, rect: DOMRect) => {
     const frac = Math.max(0, Math.min(1, (clientX - rect.left - 56) / Math.max(1, rect.width - 80)));
@@ -753,7 +814,7 @@ export function PrimeDualityLab() {
       ? `PRIME p=${nearestInt}`
       : ppDetail
       ? `Prime Power (${ppDetail})`
-      : `x=${xVal.toFixed(2)}`;
+      : `x=${xVal.toFixed(2)} (Composite)`;
 
     if (plotKind === 'peaks' && peakWave.points.length > 0) {
       const idx = Math.min(
@@ -762,7 +823,7 @@ export function PrimeDualityLab() {
       );
       const pt = peakWave.points[idx];
       setHoverText(
-        `${tag} • True Pulse=${pt.primeTruePulse.toFixed(2)} • Riemann Wave=${pt.riemannPeakRH.toFixed(2)}`
+        `${tag} • True=${pt.primeTruePulse.toFixed(2)} • Riemann=${pt.riemannPeakRH.toFixed(2)}`
       );
     } else if (staircaseWave.points.length > 0) {
       const idx = Math.min(
@@ -771,29 +832,37 @@ export function PrimeDualityLab() {
       );
       const pt = staircaseWave.points[idx];
       setHoverText(
-        `${tag} • True ψ(x)=${pt.psiTrue.toFixed(2)} • Riemann ψ_K(x)=${pt.psiExplicitRH.toFixed(2)}`
+        `${tag} • True ψ(x)=${pt.psiTrue.toFixed(2)} • Riemann=${pt.psiExplicitRH.toFixed(2)}`
       );
     }
   };
 
+  const storyCaption = useMemo(() => {
+    if (breakRhEnabled) {
+      return `Break-RH Active (σ₁ = ${brokenSigma.toFixed(2)}): Moving ONE zero off Re(s)=0.5 blows the red curve away from true primes.`;
+    }
+    if (zeroCount === 0) {
+      return 'Blind Start (0 Zeros): Without any Riemann zeros, the blue line is flat — it knows ZERO prime numbers.';
+    }
+    if (zeroCount <= 10) {
+      return `Early Harmonics (${zeroCount} Zeros): Waves begin clustering above real primes 2, 3, 5, 7…`;
+    }
+    return `Prime Lock-On (${zeroCount} Zeros): Pure smooth waves lock onto ${peakWave.matchedPrimeCount}/${peakWave.totalPrimesInRange} exact primes without seeing a single prime!`;
+  }, [breakRhEnabled, brokenSigma, zeroCount, peakWave.matchedPrimeCount, peakWave.totalPrimesInRange]);
+
   return (
-    <div className="grid grid-cols-1 xl:grid-cols-[minmax(0,1fr)_350px] gap-4 items-start">
-      <section className="rounded-lg border border-stone-200 bg-white overflow-hidden flex flex-col min-w-0">
+    <div className="grid grid-cols-1 xl:grid-cols-[minmax(0,1fr)_355px] gap-4 items-start">
+      <section className="rounded-lg border border-stone-200 bg-white overflow-hidden flex flex-col min-w-0 shadow-2xs">
         {/* Main Header Bar */}
-        <div className="px-4 py-3 border-b border-stone-200 flex flex-wrap items-center justify-between gap-2.5 bg-stone-50/75">
+        <div className="px-4 py-3 border-b border-stone-200 flex flex-wrap items-center justify-between gap-2.5 bg-stone-50/80">
           <div className="min-w-0">
             <div className="flex items-center gap-2">
               <Crown className="h-4 w-4 text-amber-600 shrink-0" />
               <h2 className="font-display text-lg font-semibold text-slate-900">
-                Primes vs. Riemann: Explicit Emergence
+                Primes vs. Riemann: See Waves Build Real Primes
               </h2>
             </div>
-            <p className="text-xs text-slate-600 mt-0.5">
-              Live Sieve primes ({primesInRange.slice(0, 5).join(', ')}
-              {primesInRange.length > 5 ? '…' : ''}) vs. waves built strictly from{' '}
-              <span className="font-mono font-semibold text-slate-800">{zeroCount}</span> hunted
-              ζ(s) zeros — zero prime data fed into the blue wave.
-            </p>
+            <p className="text-xs text-slate-600 mt-0.5">{storyCaption}</p>
           </div>
 
           <div className="flex flex-wrap items-center gap-1.5">
@@ -808,7 +877,7 @@ export function PrimeDualityLab() {
                 }`}
               >
                 <Activity className="h-3.5 w-3.5 text-amber-600" />
-                Prime Peaks ψ′(x)
+                Prime Spikes
               </button>
               <button
                 type="button"
@@ -820,7 +889,7 @@ export function PrimeDualityLab() {
                 }`}
               >
                 <TrendingUp className="h-3.5 w-3.5 text-blue-600" />
-                Staircase ψ(x)
+                Prime Counter
               </button>
             </div>
 
@@ -834,22 +903,91 @@ export function PrimeDualityLab() {
                     : 'text-slate-600 hover:text-slate-900'
                 }`}
               >
-                2D
+                2D Comparison
               </button>
               <button
                 type="button"
                 onClick={() => setDimMode('3d')}
                 className={`flex items-center gap-1 px-2.5 py-1 rounded font-semibold transition-colors ${
                   dimMode === '3d'
-                    ? 'bg-white text-slate-900 shadow-xs'
+                    ? 'bg-slate-900 text-amber-300 shadow-xs'
                     : 'text-slate-600 hover:text-slate-900'
                 }`}
               >
-                <Box className="h-3.5 w-3.5 text-teal-600" />
+                <Box className="h-3.5 w-3.5 text-amber-500" />
                 3D WebGL2
               </button>
             </div>
           </div>
+        </div>
+
+        {/* 4 Interactive Guided Story Presets for Non-Mathematicians */}
+        <div className="px-4 py-2 border-b border-stone-200 bg-white flex flex-wrap items-center gap-1.5 text-[11px]">
+          <span className="font-semibold text-slate-500 mr-1">Guided Tour:</span>
+          <button
+            type="button"
+            disabled={activeZeros.length === 0}
+            onClick={() => {
+              setIsPlayingSweep(false);
+              setBreakRhEnabled(false);
+              setZeroCount(0);
+            }}
+            className={`px-2.5 py-1 rounded border font-semibold transition-colors ${
+              !breakRhEnabled && zeroCount === 0
+                ? 'bg-slate-900 text-white border-slate-900'
+                : 'bg-stone-50 text-slate-700 border-stone-200 hover:bg-stone-100'
+            }`}
+          >
+            1. Blind Start (0 Zeros)
+          </button>
+          <button
+            type="button"
+            disabled={activeZeros.length === 0}
+            onClick={() => {
+              setIsPlayingSweep(false);
+              setBreakRhEnabled(false);
+              setZeroCount(Math.min(8, activeZeros.length));
+            }}
+            className={`px-2.5 py-1 rounded border font-semibold transition-colors ${
+              !breakRhEnabled && zeroCount > 0 && zeroCount <= 10
+                ? 'bg-blue-600 text-white border-blue-600'
+                : 'bg-stone-50 text-slate-700 border-stone-200 hover:bg-stone-100'
+            }`}
+          >
+            2. Early Waves (8 Zeros)
+          </button>
+          <button
+            type="button"
+            disabled={activeZeros.length === 0}
+            onClick={() => {
+              setIsPlayingSweep(false);
+              setBreakRhEnabled(false);
+              setZeroCount(activeZeros.length);
+            }}
+            className={`px-2.5 py-1 rounded border font-semibold transition-colors ${
+              !breakRhEnabled && zeroCount === activeZeros.length && activeZeros.length > 0
+                ? 'bg-emerald-600 text-white border-emerald-600'
+                : 'bg-stone-50 text-slate-700 border-stone-200 hover:bg-stone-100'
+            }`}
+          >
+            3. Full Lock-On ({activeZeros.length} Zeros)
+          </button>
+          <button
+            type="button"
+            disabled={activeZeros.length === 0}
+            onClick={() => {
+              setIsPlayingSweep(false);
+              if (zeroCount === 0) setZeroCount(activeZeros.length);
+              setBreakRhEnabled(!breakRhEnabled);
+            }}
+            className={`px-2.5 py-1 rounded border font-semibold transition-colors ${
+              breakRhEnabled
+                ? 'bg-rose-600 text-white border-rose-600'
+                : 'bg-rose-50 text-rose-800 border-rose-200 hover:bg-rose-100'
+            }`}
+          >
+            4. {breakRhEnabled ? 'Restore Riemann' : 'Break Riemann!'}
+          </button>
         </div>
 
         {/* High-t synced advisory banner */}
@@ -888,10 +1026,10 @@ export function PrimeDualityLab() {
             trueTopCurve={surface3D.trueTopCurve}
             brokenTopCurve={surface3D.brokenTopCurve}
             mode={plotKind}
-            heightClass="h-[350px] sm:h-[430px] xl:h-[500px]"
+            heightClass="h-[370px] sm:h-[450px] xl:h-[520px]"
           />
         ) : (
-          <div className="relative w-full h-[350px] sm:h-[430px] xl:h-[500px] p-2 bg-white">
+          <div className="relative w-full h-[370px] sm:h-[450px] xl:h-[520px] p-2 bg-white">
             <canvas
               ref={canvas2dRef}
               onMouseMove={(e) => update2DHover(e.clientX, e.currentTarget.getBoundingClientRect())}
@@ -909,6 +1047,29 @@ export function PrimeDualityLab() {
           </div>
         )}
 
+        {/* Live Prime Lock-On Strip */}
+        <div className="px-4 py-2 border-t border-stone-100 bg-white flex flex-wrap items-center gap-1.5 text-[11px]">
+          <span className="font-semibold text-slate-600 mr-1">Primes Detected:</span>
+          {primesInRange.slice(0, 16).map((p) => {
+            const locked = lockedPrimeStatus.get(p)?.locked ?? false;
+            return (
+              <span
+                key={p}
+                className={`px-1.5 py-0.5 rounded border font-mono font-bold transition-colors ${
+                  locked
+                    ? 'bg-emerald-600 text-white border-emerald-700'
+                    : 'bg-amber-50 text-amber-800 border-amber-200'
+                }`}
+              >
+                {p}
+              </span>
+            );
+          })}
+          {primesInRange.length > 16 && (
+            <span className="font-mono text-slate-400">+{primesInRange.length - 16} more</span>
+          )}
+        </div>
+
         {/* Footer Legend & Live Match Metrics */}
         <div className="px-4 py-2.5 border-t border-stone-100 bg-stone-50/75 flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-600">
           <div className="flex flex-wrap items-center gap-4">
@@ -923,7 +1084,7 @@ export function PrimeDualityLab() {
             {breakRhEnabled && (
               <span className="flex items-center gap-1.5 font-medium text-rose-700">
                 <span className="inline-block h-0.5 w-4 bg-rose-600" />
-                Break-RH Perturbed (σ={brokenSigma.toFixed(2)})
+                Break-RH Off-Line (σ={brokenSigma.toFixed(2)})
               </span>
             )}
           </div>
@@ -946,7 +1107,7 @@ export function PrimeDualityLab() {
         </div>
       </section>
 
-      {/* Right Sidebar: Portrait Plaque + Controls + Cross-Tab Connections */}
+      {/* Right Sidebar: Real Riemann Portrait Plaque + Controls + Cross-Tab Connections */}
       <aside className="space-y-3 min-w-0">
         <RiemannPlaque />
 
@@ -962,7 +1123,6 @@ export function PrimeDualityLab() {
               </span>
             </div>
 
-            {/* Dual-source switch */}
             <div className="grid grid-cols-2 gap-1 rounded-md border border-stone-200 bg-stone-100 p-0.5 text-[11px]">
               <button
                 type="button"
@@ -1016,7 +1176,6 @@ export function PrimeDualityLab() {
           </div>
 
           <div className="p-3.5 space-y-3.5 text-xs">
-            {/* Prime Horizon xMax (free numeric input + quick presets) */}
             <div className="space-y-1.5">
               <div className="flex items-center justify-between gap-2">
                 <label htmlFor="duality-xmax" className="font-medium text-slate-700">
@@ -1053,7 +1212,6 @@ export function PrimeDualityLab() {
               </div>
             </div>
 
-            {/* Standalone Zero Limit tMax */}
             {sourceMode === 'standalone' && (
               <div className="space-y-1.5 pt-1 border-t border-stone-100">
                 <div className="flex items-center justify-between gap-2">
@@ -1096,12 +1254,9 @@ export function PrimeDualityLab() {
               </div>
             )}
 
-            {/* Animated Zero Sweep K = 0 -> N */}
             <div className="space-y-1.5 pt-1 border-t border-stone-100">
               <div className="flex items-center justify-between gap-2">
-                <span className="font-medium text-slate-700">
-                  Zeros Used (K)
-                </span>
+                <span className="font-medium text-slate-700">Zeros Stacked (K)</span>
                 <span className="font-mono font-semibold text-slate-900">
                   {zeroCount} / {activeZeros.length}
                 </span>
@@ -1162,7 +1317,6 @@ export function PrimeDualityLab() {
               />
             </label>
 
-            {/* Shared Break-RH toggle synced with Tab 2 */}
             <div className="rounded-md border border-rose-200 bg-rose-50/60 p-2.5 space-y-2">
               <label className="flex items-center justify-between gap-2 cursor-pointer">
                 <span className="font-semibold text-rose-900 flex items-center gap-1.5">
@@ -1197,7 +1351,6 @@ export function PrimeDualityLab() {
           </div>
         </div>
 
-        {/* Cross-Tab Integration Loop */}
         <div className="rounded-lg border border-stone-200 bg-white p-3.5 space-y-2.5 text-xs">
           <div className="font-display text-sm font-semibold text-slate-900 flex items-center justify-between">
             <span>Observatory Connections</span>

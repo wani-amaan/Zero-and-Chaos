@@ -45,23 +45,23 @@ out vec4 outColor;
 
 vec3 peakPalette(float t) {
   float u = clamp(t, 0.0, 1.0);
-  vec3 c0 = vec3(0.95, 0.96, 0.98);
-  vec3 c1 = vec3(0.56, 0.78, 0.89);
-  vec3 c2 = vec3(0.08, 0.56, 0.68);
-  vec3 c3 = vec3(0.92, 0.58, 0.09);
-  vec3 c4 = vec3(0.76, 0.16, 0.24);
+  vec3 c0 = vec3(0.06, 0.11, 0.22); // deep night valley
+  vec3 c1 = vec3(0.08, 0.34, 0.62); // electric cobalt
+  vec3 c2 = vec3(0.06, 0.72, 0.68); // luminous cyan-teal
+  vec3 c3 = vec3(0.96, 0.68, 0.14); // radiant prime gold
+  vec3 c4 = vec3(1.00, 0.92, 0.58); // incandescent crest
   if (u < 0.25) return mix(c0, c1, u / 0.25);
-  if (u < 0.55) return mix(c1, c2, (u - 0.25) / 0.30);
-  if (u < 0.82) return mix(c2, c3, (u - 0.55) / 0.27);
-  return mix(c3, c4, (u - 0.82) / 0.18);
+  if (u < 0.52) return mix(c1, c2, (u - 0.25) / 0.27);
+  if (u < 0.80) return mix(c2, c3, (u - 0.52) / 0.28);
+  return mix(c3, c4, (u - 0.80) / 0.20);
 }
 
 vec3 staircasePalette(float t) {
   float u = clamp(t, 0.0, 1.0);
-  vec3 c0 = vec3(0.94, 0.96, 0.98);
-  vec3 c1 = vec3(0.36, 0.64, 0.90);
-  vec3 c2 = vec3(0.08, 0.45, 0.74);
-  vec3 c3 = vec3(0.05, 0.58, 0.53);
+  vec3 c0 = vec3(0.07, 0.13, 0.25);
+  vec3 c1 = vec3(0.14, 0.44, 0.82);
+  vec3 c2 = vec3(0.10, 0.75, 0.66);
+  vec3 c3 = vec3(0.96, 0.74, 0.24);
   if (u < 0.35) return mix(c0, c1, u / 0.35);
   if (u < 0.72) return mix(c1, c2, (u - 0.35) / 0.37);
   return mix(c2, c3, (u - 0.72) / 0.28);
@@ -69,25 +69,26 @@ vec3 staircasePalette(float t) {
 
 void main() {
   vec3 n = normalize(vNormal);
-  vec3 lightA = normalize(vec3(0.45, 0.86, 0.38));
-  vec3 lightB = normalize(vec3(-0.55, 0.45, -0.55));
-  float diff = max(abs(dot(n, lightA)), 0.15) * 0.78 + max(abs(dot(n, lightB)), 0.0) * 0.25;
+  vec3 lightA = normalize(vec3(0.42, 0.88, 0.38));
+  vec3 lightB = normalize(vec3(-0.6, 0.35, -0.5));
+  float diff = max(abs(dot(n, lightA)), 0.16) * 0.82 + max(abs(dot(n, lightB)), 0.0) * 0.28;
 
-  vec3 viewDir = normalize(vec3(0.25, 0.7, 0.8));
+  vec3 viewDir = normalize(vec3(0.25, 0.65, 0.82));
   vec3 halfVec = normalize(lightA + viewDir);
-  float spec = pow(max(abs(dot(n, halfVec)), 0.0), 28.0) * 0.22;
+  float spec = pow(max(abs(dot(n, halfVec)), 0.0), 34.0) * 0.32;
+  float fresnel = pow(1.0 - max(abs(dot(n, viewDir)), 0.0), 2.5) * 0.22;
 
   vec3 base = uMode < 0.5 ? peakPalette(vVal) : staircasePalette(vVal);
 
-  // Crisp subtle elevation contour isolines
-  float iso = abs(fract(vVal * 10.0) - 0.5);
-  float contour = 1.0 - smoothstep(0.015, 0.06, iso);
-  base = mix(base, vec3(0.08, 0.12, 0.20), contour * 0.14);
+  // Subtle glowing elevation isolines
+  float iso = abs(fract(vVal * 12.0) - 0.5);
+  float contour = 1.0 - smoothstep(0.015, 0.055, iso);
+  base = mix(base, vec3(0.75, 0.94, 1.0), contour * 0.16);
 
-  // Subtle depth highlight toward back wall (maximum accumulated zeros)
-  float backGlow = smoothstep(0.55, 1.0, (vWorld.z + 1.0) * 0.5) * 0.08;
-  vec3 lit = base * (0.34 + 0.74 * diff) + vec3(spec) + vec3(0.04, 0.07, 0.12) * backGlow;
-  outColor = vec4(clamp(lit, 0.0, 1.0), 0.97);
+  // Highlight front-to-back zero accumulation progress
+  float depthFade = mix(0.84, 1.08, (vWorld.z + 1.0) * 0.5);
+  vec3 lit = base * (0.42 + 0.78 * diff) * depthFade + vec3(spec) + vec3(0.18, 0.62, 0.92) * fresnel;
+  outColor = vec4(clamp(lit, 0.0, 1.0), 0.98);
 }`;
 
 function compileShader(gl: WebGL2RenderingContext, type: number, src: string): WebGLShader {
@@ -128,7 +129,6 @@ function buildCameraMatrices(aspect: number, orbit: OrbitState) {
   const a = f / Math.max(0.1, aspect);
   const nf = 1 / (near - far);
 
-  // View matrix V (row-major helper -> column-major MVP)
   const tx = -(fx[0] * camX + fx[1] * camY + fx[2] * camZ);
   const ty = -(fy[0] * camX + fy[1] * camY + fy[2] * camZ);
   const tz = -(fz[0] * camX + fz[1] * camY + fz[2] * camZ);
@@ -136,7 +136,6 @@ function buildCameraMatrices(aspect: number, orbit: OrbitState) {
   const p22 = (far + near) * nf;
   const p23 = 2 * far * near * nf;
 
-  // Column-major 4x4 MVP = P * V
   const mvp = new Float32Array([
     a * fx[0], f * fy[0], p22 * fz[0], -fz[0],
     a * fx[1], f * fy[1], p22 * fz[1], -fz[1],
@@ -174,12 +173,12 @@ export function PrimeEmergence3D({
   trueTopCurve,
   brokenTopCurve,
   mode,
-  heightClass = 'h-[350px] sm:h-[430px] xl:h-[490px]',
+  heightClass = 'h-[370px] sm:h-[450px] xl:h-[520px]',
 }: PrimeEmergence3DProps) {
   const glCanvasRef = useRef<HTMLCanvasElement>(null);
   const hudCanvasRef = useRef<HTMLCanvasElement>(null);
 
-  const [orbit, setOrbit] = useState<OrbitState>({ yaw: -34, pitch: 28, dist: 4.15 });
+  const [orbit, setOrbit] = useState<OrbitState>({ yaw: -32, pitch: 27, dist: 4.0 });
   const [isDragging, setIsDragging] = useState(false);
   const [webglReady, setWebglReady] = useState(true);
   const [hoverInfo, setHoverInfo] = useState<string | null>(null);
@@ -201,7 +200,7 @@ export function PrimeEmergence3D({
     mode: 'none',
     startX: 0,
     startY: 0,
-    startOrbit: { yaw: -34, pitch: 28, dist: 4.15 },
+    startOrbit: { yaw: -32, pitch: 27, dist: 4.0 },
     startPinchDist: 0,
   });
 
@@ -265,7 +264,7 @@ export function PrimeEmergence3D({
     const zSpan = Math.max(1e-6, zMax - zMin);
 
     const floorY = -0.45;
-    const heightScale = 1.18;
+    const heightScale = 1.22;
 
     const worldPos = (xi: number, yi: number): [number, number, number, number] => {
       const wx = ((xs[xi] - xMin) / xSpan) * 2 - 1;
@@ -338,7 +337,6 @@ export function PrimeEmergence3D({
     return { vertices, indices };
   }, [xs, ks, zs, bounds]);
 
-  // Initialize WebGL2 pipeline once
   useEffect(() => {
     const canvas = glCanvasRef.current;
     if (!canvas) return;
@@ -421,7 +419,6 @@ export function PrimeEmergence3D({
     };
   }, []);
 
-  // Upload mesh buffers when surface data updates
   useEffect(() => {
     const s = glStateRef.current;
     if (!s || meshGeometry.indices.length === 0) return;
@@ -435,7 +432,6 @@ export function PrimeEmergence3D({
     s.indexCount = meshGeometry.indices.length;
   }, [meshGeometry]);
 
-  // Global drag listeners
   useEffect(() => {
     const onWinMove = (e: MouseEvent) => {
       const d = dragRef.current;
@@ -462,7 +458,6 @@ export function PrimeEmergence3D({
     };
   }, []);
 
-  // Synchronized WebGL2 + 2D HUD render pass
   useEffect(() => {
     const hudCanvas = hudCanvasRef.current;
     const glCanvas = glCanvasRef.current;
@@ -481,7 +476,6 @@ export function PrimeEmergence3D({
 
       const { mvp, project } = buildCameraMatrices(width / height, orbit);
 
-      // 1. WebGL2 surface pass
       const s = glStateRef.current;
       if (webglReady && glCanvas && s) {
         if (glCanvas.width !== width || glCanvas.height !== height) {
@@ -490,7 +484,7 @@ export function PrimeEmergence3D({
         }
         const { gl } = s;
         gl.viewport(0, 0, width, height);
-        gl.clearColor(0.976, 0.973, 0.961, 1.0);
+        gl.clearColor(0.043, 0.071, 0.129, 1.0); // Midnight observatory #0B1221
         gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
         gl.enable(gl.DEPTH_TEST);
         gl.enable(gl.BLEND);
@@ -506,13 +500,12 @@ export function PrimeEmergence3D({
         }
       }
 
-      // 2. 2D HUD overlay: floor grid, prime beacons, back-wall True Prime & Broken curves, labels
       const ctx = hudCanvas.getContext('2d');
       if (!ctx) return;
       ctx.clearRect(0, 0, width, height);
 
       if (!webglReady) {
-        ctx.fillStyle = '#F9F8F5';
+        ctx.fillStyle = '#0B1221';
         ctx.fillRect(0, 0, width, height);
       }
 
@@ -521,7 +514,7 @@ export function PrimeEmergence3D({
       const kSpan = Math.max(1e-6, kMax - kMin);
       const zSpan = Math.max(1e-6, zMax - zMin);
       const floorY = -0.45;
-      const topY = 0.73;
+      const topY = 0.77;
 
       const toWorld = (xv: number, kv: number, zv: number) => ({
         x: ((xv - xMin) / xSpan) * 2 - 1,
@@ -529,11 +522,11 @@ export function PrimeEmergence3D({
         z: ((kv - kMin) / kSpan) * 2 - 1,
       });
 
-      // Floor grid
-      ctx.strokeStyle = 'rgba(100, 116, 139, 0.25)';
+      // Subtle glowing indigo floor grid
+      ctx.strokeStyle = 'rgba(148, 163, 184, 0.20)';
       ctx.lineWidth = 1 * dpr;
-      for (let i = 0; i <= 4; i++) {
-        const u = -1 + (i / 4) * 2;
+      for (let i = 0; i <= 5; i++) {
+        const u = -1 + (i / 5) * 2;
         const a = project(u, floorY, -1, width, height);
         const b = project(u, floorY, 1, width, height);
         if (a.visible && b.visible) {
@@ -552,23 +545,23 @@ export function PrimeEmergence3D({
         }
       }
 
-      // True prime beacon tracks across the surface floor + glowing pillars at back wall
+      // Luminous True Prime laser pillars & crisp badges at 2, 3, 5, 7...
       const labelSpacingMinPx = 28 * dpr;
       let lastLabelX = -1e9;
-      ctx.font = `700 ${9.5 * dpr}px "JetBrains Mono", monospace`;
+      ctx.font = `700 ${10 * dpr}px "JetBrains Mono", monospace`;
 
       for (const p of truePrimes) {
         if (p < xMin || p > xMax) continue;
         const wx = ((p - xMin) / xSpan) * 2 - 1;
         const fFront = project(wx, floorY, -1, width, height);
         const fBack = project(wx, floorY, 1, width, height);
-        const fTop = project(wx, topY + 0.04, 1, width, height);
+        const fTop = project(wx, topY + 0.08, 1, width, height);
 
         if (fFront.visible && fBack.visible) {
           ctx.save();
           ctx.setLineDash([3 * dpr, 3 * dpr]);
-          ctx.strokeStyle = 'rgba(217, 119, 6, 0.48)';
-          ctx.lineWidth = 1.1 * dpr;
+          ctx.strokeStyle = 'rgba(251, 191, 36, 0.55)';
+          ctx.lineWidth = 1.2 * dpr;
           ctx.beginPath();
           ctx.moveTo(fFront.sx, fFront.sy);
           ctx.lineTo(fBack.sx, fBack.sy);
@@ -577,30 +570,42 @@ export function PrimeEmergence3D({
         }
 
         if (fBack.visible && fTop.visible) {
-          ctx.strokeStyle = 'rgba(217, 119, 6, 0.65)';
-          ctx.lineWidth = 1.3 * dpr;
+          ctx.strokeStyle = 'rgba(251, 191, 36, 0.78)';
+          ctx.lineWidth = 1.5 * dpr;
           ctx.beginPath();
           ctx.moveTo(fBack.sx, fBack.sy);
           ctx.lineTo(fTop.sx, fTop.sy);
           ctx.stroke();
 
+          ctx.fillStyle = '#FCD34D';
+          ctx.beginPath();
+          ctx.arc(fTop.sx, fTop.sy, 2.8 * dpr, 0, Math.PI * 2);
+          ctx.fill();
+
           if (Math.abs(fFront.sx - lastLabelX) >= labelSpacingMinPx && fFront.visible) {
-            ctx.fillStyle = '#B45309';
-            ctx.fillText(`${p}`, fFront.sx - 4 * dpr, fFront.sy + 12 * dpr);
+            const label = String(p);
+            const bw = (label.length * 6.5 + 8) * dpr;
+            ctx.fillStyle = 'rgba(245, 158, 11, 0.92)';
+            ctx.fillRect(fFront.sx - bw * 0.5, fFront.sy + 4 * dpr, bw, 14 * dpr);
+            ctx.fillStyle = '#0F172A';
+            ctx.fillText(label, fFront.sx - (label.length * 3.1) * dpr, fFront.sy + 14.5 * dpr);
             lastLabelX = fFront.sx;
           }
         }
       }
 
-      // Overlay Line 1 (True Prime target curve) & Break-RH curve on the back edge (K = K_max)
+      // Glowing Amber True Prime Line at back wall (K = K_max)
       if (trueTopCurve.length === xs.length && xs.length > 1) {
-        ctx.strokeStyle = '#D97706';
-        ctx.lineWidth = 2.4 * dpr;
+        ctx.save();
+        ctx.strokeStyle = '#FBBF24';
+        ctx.shadowColor = 'rgba(251, 191, 36, 0.8)';
+        ctx.shadowBlur = 8 * dpr;
+        ctx.lineWidth = 2.6 * dpr;
         ctx.beginPath();
         let started = false;
         for (let xi = 0; xi < xs.length; xi++) {
           const w = toWorld(xs[xi], kMax, trueTopCurve[xi]);
-          const pt = project(w.x, w.y + 0.008, w.z, width, height);
+          const pt = project(w.x, w.y + 0.01, w.z, width, height);
           if (!pt.visible) continue;
           if (!started) {
             ctx.moveTo(pt.sx, pt.sy);
@@ -610,16 +615,20 @@ export function PrimeEmergence3D({
           }
         }
         ctx.stroke();
+        ctx.restore();
       }
 
       if (brokenTopCurve && brokenTopCurve.length === xs.length && xs.length > 1) {
-        ctx.strokeStyle = '#E11D48';
-        ctx.lineWidth = 2.1 * dpr;
+        ctx.save();
+        ctx.strokeStyle = '#FB7185';
+        ctx.shadowColor = 'rgba(251, 113, 133, 0.75)';
+        ctx.shadowBlur = 8 * dpr;
+        ctx.lineWidth = 2.3 * dpr;
         ctx.beginPath();
         let started = false;
         for (let xi = 0; xi < xs.length; xi++) {
           const w = toWorld(xs[xi], kMax, brokenTopCurve[xi]);
-          const pt = project(w.x, w.y + 0.012, w.z, width, height);
+          const pt = project(w.x, w.y + 0.016, w.z, width, height);
           if (!pt.visible) continue;
           if (!started) {
             ctx.moveTo(pt.sx, pt.sy);
@@ -629,32 +638,33 @@ export function PrimeEmergence3D({
           }
         }
         ctx.stroke();
+        ctx.restore();
       }
 
-      // Axis labels
+      // Crisp luminous axis captions
       ctx.font = `700 ${10 * dpr}px "Plus Jakarta Sans", sans-serif`;
-      ctx.fillStyle = '#0F172A';
+      ctx.fillStyle = '#E2E8F0';
       const yawRad = (orbit.yaw * Math.PI) / 180;
       const sinY = Math.sin(yawRad);
       const yAxisX = sinY <= 0 ? -1.16 : 1.16;
 
-      const lblX = project(0, floorY, -1.2, width, height);
-      if (lblX.visible) ctx.fillText('Number Line x (True Primes Highlighted)', lblX.sx - 84 * dpr, lblX.sy + 18 * dpr);
+      const lblX = project(0, floorY, -1.25, width, height);
+      if (lblX.visible) ctx.fillText('Number Line x (Gold Badges = True Primes)', lblX.sx - 98 * dpr, lblX.sy + 20 * dpr);
 
       const lblY = project(yAxisX, floorY, 0, width, height);
-      if (lblY.visible) ctx.fillText(`Zeros Accumulated K (${kMin}→${kMax})`, lblY.sx - 44 * dpr, lblY.sy + 10 * dpr);
+      if (lblY.visible) ctx.fillText(`Zeros Stacked K (${kMin}→${kMax})`, lblY.sx - 48 * dpr, lblY.sy + 10 * dpr);
 
       const poleX = sinY <= 0 ? -1.04 : 1.04;
       const poleBot = project(poleX, floorY, 1.0, width, height);
       const poleTop = project(poleX, topY, 1.0, width, height);
       if (poleBot.visible && poleTop.visible) {
-        ctx.strokeStyle = 'rgba(51, 65, 85, 0.7)';
+        ctx.strokeStyle = 'rgba(226, 232, 240, 0.65)';
         ctx.lineWidth = 1.2 * dpr;
         ctx.beginPath();
         ctx.moveTo(poleBot.sx, poleBot.sy);
         ctx.lineTo(poleTop.sx, poleTop.sy);
         ctx.stroke();
-        ctx.fillText(mode === 'peaks' ? "Prime Resonance ψ'(x)" : 'Wave ψ(x)', poleTop.sx - 28 * dpr, poleTop.sy - 8 * dpr);
+        ctx.fillText(mode === 'peaks' ? 'Prime Ridge Strength' : 'Prime Count Wave ψ(x)', poleTop.sx - 34 * dpr, poleTop.sy - 8 * dpr);
       }
     };
 
@@ -690,14 +700,14 @@ export function PrimeEmergence3D({
       for (let xi = 0; xi < xs.length; xi += xStep) {
         const wx = ((xs[xi] - xMin) / xSpan) * 2 - 1;
         const wz = ((ks[yi] - kMin) / kSpan) * 2 - 1;
-        const wy = -0.45 + Math.max(0, Math.min(1, (zs[yi][xi] - zMin) / zSpan)) * 1.18;
+        const wy = -0.45 + Math.max(0, Math.min(1, (zs[yi][xi] - zMin) / zSpan)) * 1.22;
         const p = project(wx, wy, wz, width, height);
         if (!p.visible) continue;
         const d = Math.hypot(p.sx - mx, p.sy - my);
         if (d < bestDist) {
           bestDist = d;
           const nearPrime = truePrimes.find((pr) => Math.abs(pr - xs[xi]) < 0.35);
-          bestStr = `x=${xs[xi].toFixed(2)}${nearPrime ? ` (PRIME ${nearPrime})` : ''} • K=${ks[yi]} zeros • Wave=${zs[yi][xi].toFixed(2)}`;
+          bestStr = `x=${xs[xi].toFixed(2)}${nearPrime ? ` • PRIME ${nearPrime}` : ''} • K=${ks[yi]} zeros • Height=${zs[yi][xi].toFixed(2)}`;
         }
       }
     }
@@ -706,7 +716,7 @@ export function PrimeEmergence3D({
 
   return (
     <div className={`relative w-full ${heightClass} p-2 bg-white select-none`}>
-      <div className="relative w-full h-full rounded-lg overflow-hidden border border-stone-200 bg-[#F9F8F5]">
+      <div className="relative w-full h-full rounded-lg overflow-hidden border border-slate-800 bg-[#0B1221]">
         <canvas ref={glCanvasRef} className="absolute inset-0 w-full h-full block" />
         <canvas
           ref={hudCanvasRef}
@@ -715,7 +725,7 @@ export function PrimeEmergence3D({
             e.preventDefault();
             setOrbit((o) => ({
               ...o,
-              dist: Math.max(2.2, Math.min(7.5, o.dist * (e.deltaY > 0 ? 1.08 : 0.92))),
+              dist: Math.max(2.1, Math.min(7.5, o.dist * (e.deltaY > 0 ? 1.08 : 0.92))),
             }));
           }}
           onMouseMove={(e) => handleHover(e.clientX, e.clientY)}
@@ -769,7 +779,7 @@ export function PrimeEmergence3D({
               const scale = tr.startPinchDist / Math.max(10, d);
               setOrbit({
                 ...tr.startOrbit,
-                dist: Math.max(2.2, Math.min(7.5, tr.startOrbit.dist * scale)),
+                dist: Math.max(2.1, Math.min(7.5, tr.startOrbit.dist * scale)),
               });
             }
           }}
@@ -780,20 +790,20 @@ export function PrimeEmergence3D({
           className={`relative z-10 touch-none w-full h-full block ${isDragging ? 'cursor-grabbing' : 'cursor-grab'}`}
         />
 
-        <div className="hidden sm:block pointer-events-none absolute top-2.5 left-2.5 z-20 px-2 py-0.5 rounded bg-white/92 border border-stone-200 text-[10px] text-slate-600">
-          WebGL2 3D • Drag 360° orbit • Amber pillars = True Primes
+        <div className="hidden sm:block pointer-events-none absolute top-2.5 left-2.5 z-20 px-2.5 py-1 rounded bg-slate-900/85 border border-slate-700 text-[10.5px] text-slate-200">
+          3D WebGL2 • Gold Pillars = Real Primes • Watch ridges grow straight over them
         </div>
 
         {hoverInfo && (
-          <div className="pointer-events-none absolute bottom-2.5 right-2.5 z-20 max-w-[90%] rounded bg-white/95 border border-stone-200 px-2.5 py-1 text-[10.5px] font-mono text-slate-800 shadow-xs truncate">
+          <div className="pointer-events-none absolute bottom-2.5 right-2.5 z-20 max-w-[90%] rounded bg-slate-900/95 border border-slate-700 px-2.5 py-1 text-[10.5px] font-mono text-amber-200 shadow-xs truncate">
             {hoverInfo}
           </div>
         )}
 
-        <div className="absolute top-2.5 right-2.5 z-20 flex items-center gap-1 rounded bg-white/92 border border-stone-200 p-0.5 text-[10px] font-mono">
+        <div className="absolute top-2.5 right-2.5 z-20 flex items-center gap-1 rounded bg-slate-900/85 border border-slate-700 p-0.5 text-[10px] font-mono">
           {[
-            { label: 'Iso', yaw: -34, pitch: 28 },
-            { label: 'Front', yaw: 0, pitch: 16 },
+            { label: 'Iso', yaw: -32, pitch: 27 },
+            { label: 'Front', yaw: 0, pitch: 15 },
             { label: 'Side', yaw: -90, pitch: 18 },
             { label: 'Top', yaw: 0, pitch: 82 },
           ].map((v) => (
@@ -801,15 +811,15 @@ export function PrimeEmergence3D({
               key={v.label}
               type="button"
               onClick={() => setOrbit((o) => ({ ...o, yaw: v.yaw, pitch: v.pitch }))}
-              className="px-1.5 py-0.5 rounded hover:bg-stone-100 text-slate-700 font-semibold"
+              className="px-1.5 py-0.5 rounded hover:bg-slate-800 text-slate-200 font-semibold"
             >
               {v.label}
             </button>
           ))}
           <button
             type="button"
-            onClick={() => setOrbit((o) => ({ ...o, dist: Math.max(2.2, o.dist * 0.85) }))}
-            className="p-1 rounded hover:bg-stone-100 text-slate-700"
+            onClick={() => setOrbit((o) => ({ ...o, dist: Math.max(2.1, o.dist * 0.85) }))}
+            className="p-1 rounded hover:bg-slate-800 text-slate-200"
             aria-label="Zoom in 3D"
           >
             <ZoomIn className="h-3 w-3" />
@@ -817,15 +827,15 @@ export function PrimeEmergence3D({
           <button
             type="button"
             onClick={() => setOrbit((o) => ({ ...o, dist: Math.min(7.5, o.dist * 1.18) }))}
-            className="p-1 rounded hover:bg-stone-100 text-slate-700"
+            className="p-1 rounded hover:bg-slate-800 text-slate-200"
             aria-label="Zoom out 3D"
           >
             <ZoomOut className="h-3 w-3" />
           </button>
           <button
             type="button"
-            onClick={() => setOrbit({ yaw: -34, pitch: 28, dist: 4.15 })}
-            className="p-1 rounded hover:bg-stone-100 text-blue-700"
+            onClick={() => setOrbit({ yaw: -32, pitch: 27, dist: 4.0 })}
+            className="p-1 rounded hover:bg-slate-800 text-amber-300"
             aria-label="Reset 3D camera"
           >
             <RotateCcw className="h-3 w-3" />
